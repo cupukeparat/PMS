@@ -1,0 +1,23 @@
+# Untuk mencoba di komputer sendiri. Password di sini bukan untuk produksi.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: pms }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d pms"], interval: 2s, retries: 30 }
+  migrate:
+    build: .
+    command: ["node", "src/migrate.ts"]
+    environment:
+      DATABASE_ADMIN_URL: postgres://postgres:postgres@db:5432/pms
+      DATABASE_URL: postgres://pms_app:pms_app_lokal@db:5432/pms
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://pms_app:pms_app_lokal@db:5432/pms
+      ALLOW_SIGNUP: "true"
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+volumes: { db: {} }
