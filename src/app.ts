@@ -7,6 +7,7 @@ import { tenantRoutes, type Deps } from './context.ts';
 import { AppError, fromPgError } from './errors.ts';
 import { authRoutes } from './modules/auth.ts';
 import { folioRoutes } from './modules/folio.ts';
+import { platformRoutes } from './modules/platform.ts';
 import { propertyRoutes } from './modules/properties.ts';
 import { rateRoutes } from './modules/rates.ts';
 import { reservationRoutes } from './modules/reservations.ts';
@@ -45,6 +46,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; authRateLim
 
   app.get('/health', { schema: { hide: true } }, async () => { await deps.db.pool.query('select 1'); return { ok: true }; });
   authRoutes(app, deps);
+  platformRoutes(app, deps);
   const route = tenantRoutes(app, deps);
   propertyRoutes(app, route, deps);
   roomRoutes(route);

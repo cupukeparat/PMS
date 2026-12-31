@@ -1,6 +1,6 @@
-# PMS Hotel: backend
+# PMS Hotel
 
-Backend PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping. Koneksi Channex, biaya operasional, review, dan API untuk situs penjualan belum ada.
+PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping, beserta tampilan webnya di `web/`. Koneksi Channex, biaya operasional, review, dan API untuk situs penjualan belum ada.
 
 Teknologi: TypeScript di Node.js 22 (dijalankan langsung, tanpa build), Fastify, PostgreSQL 16.
 
@@ -24,6 +24,34 @@ npm run dev
 Dokumentasi API interaktif: <http://localhost:3000/docs>
 
 Urutan pertama kali: `POST /v1/auth/register`, `POST /v1/properties`, lalu tambahkan pajak, tipe kamar, nomor kamar, dan paket harga. Setelah itu reservasi bisa dibuat.
+
+## Tampilan web
+
+Satu kode di `web/` (React, Vite) menghasilkan dua situs:
+
+| Situs | Untuk | Coba di komputer sendiri (API sudah jalan) |
+|---|---|---|
+| admin.bobohost.id | Pengelola SaaS: pelanggan, undangan pemilik, pemakaian | `npm run dev:admin`, buka <http://localhost:5173> |
+| hotelku.bobohost.id | Pemilik dan staf hotel | `npm run dev:hotelku`, buka <http://localhost:5174> |
+
+```sh
+cd web && npm ci
+npm run build        # hasilnya web/dist/admin dan web/dist/hotelku
+```
+
+Saat mencoba di komputer sendiri, isi `VITE_HOTELKU_URL=http://localhost:5174` supaya tautan undangan dari admin mengarah ke situs yang benar.
+
+Pengelola pertama dibuat lewat terminal server. Password sementaranya tampil sekali; perintah yang sama dengan `--reset-password` membuat password baru.
+
+```sh
+node --env-file=.env src/create-admin.ts email@contoh.com "Nama"
+```
+
+### Memasang ke server
+
+1. `npm ci`, jalankan migrasi, lalu mulai ulang API. `ALLOW_SIGNUP=false` (pelanggan baru masuk lewat undangan admin) dan `TRUST_PROXY=true`.
+2. Bangun `web/`, lalu pasang [`deploy/web.conf`](deploy/web.conf) di Nginx untuk kedua domain. Berkas itu hanya membuka `/v1`; `/docs` tetap tertutup.
+3. Buat pengelola pertama.
 
 ## Tes
 
@@ -57,11 +85,14 @@ npm run typecheck
 
 - `migrations/`: skema database, dijalankan berurutan. Jangan ubah berkas yang sudah dipakai di produksi; tambahkan berkas baru.
 - `src/modules/`: satu berkas per bagian. Integrasi Channex akan masuk sebagai submodul `src/modules/channex/`.
-- `src/context.ts`: login, peran, dan konteks hotel untuk setiap rute.
+- `src/permissions.ts`: izin tiap peran, dipakai bersama oleh API dan tampilan web.
+- `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka.
+- `src/context.ts`: login dan konteks hotel untuk setiap rute.
 
 ## Batasan yang diketahui
 
-- Undangan staf dan lupa password belum mengirim email; token undangan dikembalikan ke pengundang untuk diteruskan.
+- Undangan belum dikirim lewat email; tautannya disalin dan diteruskan sendiri oleh pengundang.
+- Lupa password belum ada. Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
 - Tutup hari (`POST /night-audit`) dijalankan staf, belum otomatis. Check-out tetap menagihkan malam yang belum tertagih.
 - Pembayaran hanya dicatat; belum terhubung ke payment gateway.
 - Pembatasan percobaan login disimpan di memori, jadi berlaku per proses server.

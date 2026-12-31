@@ -105,11 +105,12 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
   app.get('/v1/me', { schema: { tags, summary: 'Profil dan daftar hotel yang bisa diakses', security } }, async (req) => {
     const { userId } = await authenticate(deps, req);
     return deps.db.tx(async (tx) => {
-      await tx.setContext({ userId });
+      await tx.setContext({ userId, platformUserId: userId });
       return {
+        isPlatformAdmin: !!(await tx.one('select 1 as ok from platform_admins where user_id = $1', [userId])),
         user: await tx.one('select id, name, email from users where id = $1', [userId]),
         organizations: await tx.many(
-          `select o.id, o.name, bool_or(m.role = 'owner') as is_owner from organizations o
+          `select o.id, o.name, bool_or(m.role = 'owner') as is_owner, o.suspended_at is not null as suspended from organizations o
            join memberships m on m.org_id = o.id and m.user_id = $1 group by o.id, o.name order by o.name`, [userId]),
         properties: await tx.many(
           `select distinct on (p.id) p.id, p.name, p.city, p.org_id as organization_id, m.role from properties p

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit, authenticate, type Deps, type Route } from '../context.ts';
 import { isTimezone } from '../dates.ts';
-import { badRequest, conflict, forbidden, notFound } from '../errors.ts';
+import { badRequest, conflict, forbidden, notFound, suspended } from '../errors.ts';
 import { email, id, text } from '../schemas.ts';
 import { hashToken, newToken } from '../security.ts';
 
@@ -36,8 +36,10 @@ export function propertyRoutes(app: FastifyInstance, route: Route, deps: Deps): 
     const { organizationId, ...b } = req.body as z.output<typeof create>;
     return deps.db.tx(async (tx) => {
       await tx.setContext({ userId });
-      if (!(await tx.one(`select 1 as ok from memberships where org_id = $1 and user_id = $2 and role = 'owner'`, [organizationId, userId])))
-        throw forbidden('Hanya pemilik yang bisa menambah hotel');
+      const org = await tx.one(
+        `select o.suspended_at from organizations o join memberships m on m.org_id = o.id where o.id = $1 and m.user_id = $2 and m.role = 'owner'`, [organizationId, userId]);
+      if (!org) throw forbidden('Hanya pemilik yang bisa menambah hotel');
+      if (org.suspendedAt) throw suspended();
       await tx.setContext({ orgId: organizationId });
       return tx.insert('properties', { ...b, orgId: organizationId, currencyDecimals: decimals[b.currency] });
     });

@@ -11,7 +11,7 @@ export interface World {
   app: FastifyInstance; db: Db; admin: pg.Pool; clock: { now: Date };
   call: (token: string | null, method: string, url: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }>;
   ok: (token: string, method: string, url: string, body?: unknown, headers?: Record<string, string>) => Promise<any>;
-  close: () => Promise<void>;
+  close: () => Promise<void>; adminUrl: string;
 }
 /** Database baru untuk tiap berkas tes; aplikasi memakai role biasa seperti di produksi. */
 export async function createWorld(name: string): Promise<World> {
@@ -38,7 +38,7 @@ export async function createWorld(name: string): Promise<World> {
     return { status: res.statusCode, body: res.json() };
   };
   return {
-    app, db, admin, clock, call,
+    app, db, admin, clock, call, adminUrl: url.href,
     ok: async (...args) => {
       const r = await call(...args);
       assert.equal(r.status, 200, `${args[1]} ${args[2]} -> ${r.status} ${JSON.stringify(r.body)}`);

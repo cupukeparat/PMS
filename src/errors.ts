@@ -14,6 +14,8 @@ export const badRequest = (code: string, message: string, details?: unknown) => 
 export const conflict = (code: string, message: string, details?: unknown) => new AppError(409, code, message, details);
 export const forbidden = (message = 'Peran Anda tidak mengizinkan tindakan ini') => new AppError(403, 'forbidden', message);
 
+export const suspended = () => new AppError(403, 'organization_suspended', 'Akses perusahaan ini sedang dinonaktifkan. Hubungi pengelola layanan');
+
 /** Pelanggaran constraint database yang wajar terjadi, diterjemahkan ke pesan untuk pengguna. */
 export function fromPgError(e: unknown): AppError | undefined {
   const { code, constraint } = e as { code?: string; constraint?: string };
