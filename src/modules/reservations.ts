@@ -189,6 +189,7 @@ const checkInInput = z.object({
   identity: z.object({ name: text(), idType: text(50), idNumber: text(100) })
     .refine((v) => v.idType !== 'KTP' || /^\d{16}$/.test(v.idNumber.replace(/[\s.-]/g, '')), { path: ['idNumber'], message: 'Nomor KTP (NIK) harus 16 angka' })
     .transform((v) => (v.idType === 'KTP' ? { ...v, idNumber: v.idNumber.replace(/\D/g, '') } : v)).optional().describe('Identitas tamu yang menempati kamar ini'),
+  phone: text(50).refine((v) => /^\+?[\d\s().-]+$/.test(v) && v.replace(/\D/g, '').length >= 8, 'Nomor HP tidak valid').optional().describe('Nomor HP tamu; menggantikan nomor di data pemesan'),
   cardHeld: z.boolean().optional().describe('true: kartu identitas dititipkan di hotel'),
   stepsDone: z.array(text(50)).max(30).default([]).describe('id langkah SOP yang sudah dikerjakan'),
 });
@@ -197,6 +198,9 @@ async function recordCheckIn(ctx: Ctx, rr: Record<string, any>, body: z.output<t
   const sop = getSop(ctx.property);
   const { identity } = body;
   if (!identity && (sop.identityRequired || body.cardHeld)) throw badRequest('identity_required', 'Isi nama, jenis, dan nomor identitas tamu');
+  const guest = (await ctx.tx.one('select g.id, g.phone from guests g join reservations r on r.guest_id = g.id where r.id = $1', [rr.reservationId]))!;
+  if (sop.phoneRequired && !body.phone && !guest.phone?.trim()) throw badRequest('phone_required', 'Isi nomor HP tamu');
+  if (body.phone) await ctx.tx.update('guests', guest.id, { phone: body.phone });
   if (sop.cardDeposit !== 'off' && body.cardHeld === undefined) throw badRequest('card_answer_required', 'Pilih apakah kartu identitas dititipkan');
   if (sop.cardDeposit === 'required' && !body.cardHeld) throw badRequest('card_required', 'SOP hotel mewajibkan kartu identitas dititipkan');
   const steps = sop.steps.map((s) => ({ text: s.text, required: s.required, done: body.stepsDone.includes(s.id) }));
