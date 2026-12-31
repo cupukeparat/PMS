@@ -93,6 +93,7 @@ npm run typecheck
 - `src/modules/finance.ts`, `src/finance.ts`: biaya dan pendapatan di luar tagihan tamu, beserta kategorinya. Pendapatan tamu dihitung langsung dari `folio_entries` dan tidak disalin, jadi jangan dicatat dua kali. Pajak dan service tidak dihitung sebagai pendapatan.
 - `src/fonnte.ts`, `src/modules/whatsapp.ts`, `src/modules/task-notice.ts`: pesan WhatsApp lewat Fonnte dengan token tiap hotel. Pesan dikirim setelah transaksi tersimpan (`after` di definisi rute). Hanya Owner yang bisa mengisi token. Token tidak pernah dikembalikan API atau ditulis ke log.
 - `src/modules/access.ts`: siapa boleh mereset password siapa. Satu akun berlaku di semua hotel, jadi baca penjelasannya sebelum mengubah.
+- `src/check-in-sop.ts`: SOP check-in bawaan; tiap hotel bisa menggantinya di Pengaturan. Tabel `check_in_records` menyimpan identitas tamu per kamar, titipan kartu, dan salinan langkah yang dikerjakan. Nomor identitas adalah data pribadi: jangan ditulis ke `audit_log` atau dikirim ke Housekeeping dan Satpam.
 - `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
 - `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.

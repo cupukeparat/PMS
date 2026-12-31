@@ -66,6 +66,10 @@ export function Field({ label, hint, children, wide }: { label: string; hint?: R
 export function Check({ label, hint, ...rest }: { label: ReactNode; hint?: string; name?: string; checked?: boolean; defaultChecked?: boolean; onChange?: (e: { target: { checked: boolean } }) => void }) {
   return <label className="check"><input type="checkbox" {...rest} /><span>{label}{hint && <small>{hint}</small>}</span></label>;
 }
+/** Pilihan yang harus dijawab; tidak ada yang terpilih lebih dulu supaya staf benar-benar menjawab. */
+export function Choice({ label, name, options }: { label: string; name: string; options: [string, string][] }) {
+  return <fieldset className="field wide"><legend>{label}</legend>{options.map(([v, t]) => <label key={v} className="check"><input type="radio" name={name} value={v} required /><span>{t}</span></label>)}</fieldset>;
+}
 export function Select({ options, ...rest }: { options: Record<string, string> | [string, string][] } & React.ComponentProps<'select'>) {
   return <select {...rest}>{(Array.isArray(options) ? options : Object.entries(options)).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
 }

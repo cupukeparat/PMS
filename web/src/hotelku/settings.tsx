@@ -2,16 +2,17 @@ import { useState, type ReactNode } from 'react';
 import { api, useApi } from '../api.ts';
 import { dateTime, mealText } from '../format.ts';
 import { Badge, Check, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useToast, type Values } from '../ui.tsx';
+import { SopTab } from './check-in.tsx';
 import { ListingTab } from './listing.tsx';
 import { UsersTab } from './users.tsx';
 import { WhatsappTab } from './whatsapp.tsx';
 import { useHotel, type HotelData, type RatePlan, type Room, type RoomType, type Tax } from './hotel.ts';
 
-const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['situs-pesan', 'Situs pesan'], ['pengguna', 'Pengguna'], ['whatsapp', 'WhatsApp'], ['riwayat', 'Riwayat']];
+const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['sop-check-in', 'SOP check-in'], ['situs-pesan', 'Situs pesan'], ['pengguna', 'Pengguna'], ['whatsapp', 'WhatsApp'], ['riwayat', 'Riwayat']];
 const Off = ({ active }: { active: boolean }) => (active ? null : <Badge tone="checked_out">Nonaktif</Badge>);
 
 export function SettingsPage({ tab }: { tab: string }) {
-  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, 'situs-pesan': () => <ListingTab />, pengguna: () => <UsersTab />, whatsapp: () => <WhatsappTab />, riwayat: () => <Log /> };
+  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, 'sop-check-in': () => <SopTab />, 'situs-pesan': () => <ListingTab />, pengguna: () => <UsersTab />, whatsapp: () => <WhatsappTab />, riwayat: () => <Log /> };
   return <Page title="Pengaturan"><div className="tabs">{tabs.map(([k, t]) => <a key={k} href={`#/pengaturan${k && `/${k}`}`} aria-current={k === tab ? 'page' : undefined}>{t}</a>)}</div>{(body[tab] ?? body['']!)()}</Page>;
 }
 
@@ -126,12 +127,12 @@ function Taxes() {
 }
 
 const actions: Record<string, string> = {
-  'property.update': 'Mengubah data hotel', 'tax.create': 'Menambah pajak', 'tax.update': 'Mengubah pajak', 'member.invite': 'Mengundang staf', 'member.update': 'Mengubah peran staf', 'member.remove': 'Menghapus akses staf', 'member.invite_cancel': 'Membatalkan undangan', 'member.enable': 'Mengaktifkan staf', 'member.disable': 'Menonaktifkan staf', 'member.phone': 'Mengubah nomor WhatsApp staf', 'member.forgot_password': 'Meminta tautan lupa password', 'member.password_reset': 'Membuat tautan reset password',
+  'property.update': 'Mengubah data hotel', 'property.check_in_sop': 'Mengubah SOP check-in', 'tax.create': 'Menambah pajak', 'tax.update': 'Mengubah pajak', 'member.invite': 'Mengundang staf', 'member.update': 'Mengubah peran staf', 'member.remove': 'Menghapus akses staf', 'member.invite_cancel': 'Membatalkan undangan', 'member.enable': 'Mengaktifkan staf', 'member.disable': 'Menonaktifkan staf', 'member.phone': 'Mengubah nomor WhatsApp staf', 'member.forgot_password': 'Meminta tautan lupa password', 'member.password_reset': 'Membuat tautan reset password',
   'whatsapp.token': 'Menyimpan token Fonnte', 'whatsapp.disconnect': 'Menghapus token Fonnte', 'whatsapp.update': 'Mengubah pemberitahuan WhatsApp', 'whatsapp.test': 'Mengirim pesan uji WhatsApp',
   'room_type.create': 'Menambah tipe kamar', 'room_type.update': 'Mengubah tipe kamar', 'room.create': 'Menambah kamar', 'room.update': 'Mengubah kamar', 'room.block': 'Menutup kamar', 'room.unblock': 'Membuka kamar', 'room.housekeeping': 'Mengubah kebersihan kamar', 'housekeeping.assign': 'Membagi tugas kebersihan', 'damage.report': 'Melaporkan kerusakan', 'damage.resolve': 'Menandai kerusakan selesai', 'damage.reopen': 'Membuka lagi laporan kerusakan',
   'finance.expense_add': 'Mencatat biaya', 'finance.income_add': 'Mencatat pendapatan', 'finance.update': 'Mengubah catatan keuangan', 'finance.void': 'Membatalkan catatan keuangan',
   'rate_plan.create': 'Menambah paket harga', 'rate_plan.update': 'Mengubah paket harga', 'rate.update': 'Mengubah harga per tanggal',
-  'reservation.create': 'Membuat reservasi', 'reservation.update': 'Mengubah data reservasi', 'reservation.cancel': 'Membatalkan reservasi', 'reservation.no_show': 'Menandai tidak datang', 'reservation.change_stay': 'Mengubah tanggal menginap', 'reservation.assign_room': 'Memilih kamar', 'reservation.unassign_room': 'Melepas nomor kamar', 'reservation.check_in': 'Check-in', 'reservation.check_out': 'Check-out',
+  'reservation.create': 'Membuat reservasi', 'reservation.update': 'Mengubah data reservasi', 'reservation.cancel': 'Membatalkan reservasi', 'reservation.no_show': 'Menandai tidak datang', 'reservation.change_stay': 'Mengubah tanggal menginap', 'reservation.assign_room': 'Memilih kamar', 'reservation.unassign_room': 'Melepas nomor kamar', 'reservation.check_in': 'Check-in', 'reservation.check_out': 'Check-out', 'reservation.card_return': 'Mengembalikan kartu identitas',
   'folio.charge': 'Menambah biaya', 'folio.payment': 'Mencatat pembayaran', 'folio.refund': 'Mengembalikan uang', 'folio.void': 'Membatalkan baris tagihan', 'listing.update': 'Mengubah profil situs pesan', 'facilities.update': 'Mengubah fasilitas', 'listing.photo_add': 'Menambah foto', 'listing.photo_remove': 'Menghapus foto', 'invoice.issue': 'Menerbitkan invoice', 'invoice.void': 'Membatalkan invoice', night_audit: 'Menutup hari',
 };
 interface LogRow { id: number; action: string; entityId: string | null; createdAt: string; userName: string | null; details: Record<string, unknown> }

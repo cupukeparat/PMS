@@ -51,7 +51,7 @@ export async function createWorld(name: string, config = testConfig): Promise<Wo
 
 export interface Hotel { token: string; orgId: string; id: string; base: string; typeId: string; planId: string; rooms: { id: string; number: string }[] }
 /** Hotel siap jual: 1 tipe kamar, harga Rp500.000, service 10% + pajak 10% dari (harga + service). */
-export async function createHotel(w: World, slug: string, roomCount = 2): Promise<Hotel> {
+export async function createHotel(w: World, slug: string, roomCount = 2, defaultSop = false): Promise<Hotel> {
   const { token, organizationId } = await w.ok(null as never, 'POST', '/v1/auth/register',
     { name: `Pemilik ${slug}`, email: `${slug}@contoh.test`, password: 'rahasia-sekali', organizationName: slug });
   const { id } = await w.ok(token, 'POST', '/v1/properties', { organizationId, name: `Hotel ${slug}` });
@@ -61,6 +61,8 @@ export async function createHotel(w: World, slug: string, roomCount = 2): Promis
   const type = await w.ok(token, 'POST', `${base}/room-types`, { code: 'DLX', name: 'Deluxe', maxAdults: 3 });
   const plan = await w.ok(token, 'POST', `${base}/rate-plans`, { roomTypeId: type.id, code: 'RO', name: 'Tanpa sarapan', basePrice: 500_000, extraAdultPrice: 100_000 });
   const rooms = await w.ok(token, 'POST', `${base}/rooms`, { rooms: Array.from({ length: roomCount }, (_, i) => ({ roomTypeId: type.id, number: String(101 + i) })) });
+  // Tes lain tidak menguji SOP check-in, jadi langkahnya dikosongkan.
+  if (!defaultSop) await w.ok(token, 'PUT', `${base}/check-in-sop`, { identityRequired: false, cardDeposit: 'off', steps: [] });
   return { token, orgId: organizationId, id, base, typeId: type.id, planId: plan.id, rooms };
 }
 export const booking = (h: Hotel, arrival: string, departure: string, room: object = {}, extra: object = {}) =>

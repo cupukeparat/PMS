@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { getSop, sopSchema } from '../check-in-sop.ts';
 import { audit, authenticate, type Ctx, type Deps, type Route } from '../context.ts';
 import { isTimezone } from '../dates.ts';
 import { badRequest, conflict, forbidden, notFound, suspended } from '../errors.ts';
@@ -54,6 +55,14 @@ export function propertyRoutes(app: FastifyInstance, route: Route, deps: Deps): 
     handler: async (ctx, { body }) => {
       await audit(ctx, 'property.update', ctx.propertyId, body);
       return ctx.tx.update('properties', ctx.propertyId, body);
+    } });
+
+  route({ method: 'GET', url: '/check-in-sop', tag: 'Hotel', summary: 'SOP check-in hotel', permission: 'reservations:read', handler: async (ctx) => getSop(ctx.property) });
+  route({ method: 'PUT', url: '/check-in-sop', tag: 'Hotel', summary: 'Ganti SOP check-in; berlaku untuk check-in berikutnya', permission: 'property:write', body: sopSchema,
+    handler: async (ctx, { body }) => {
+      await ctx.tx.update('properties', ctx.propertyId, { checkInSop: JSON.stringify(body) });
+      await audit(ctx, 'property.check_in_sop', ctx.propertyId, { steps: body.steps.length });
+      return body;
     } });
 
   route({ method: 'GET', url: '/taxes', tag: 'Hotel', summary: 'Daftar pajak dan service charge', permission: 'rates:read',
