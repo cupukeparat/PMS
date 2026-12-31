@@ -5,7 +5,8 @@ import { authenticate, type Deps } from '../context.ts';
 import { todayIn } from '../dates.ts';
 import type { Row, Tx } from '../db.ts';
 import { conflict, forbidden, notFound } from '../errors.ts';
-import { email, id, text } from '../schemas.ts';
+import { hotelBill, type Pricing } from '../pricing.ts';
+import { email, id, money, text } from '../schemas.ts';
 import { hashToken, newToken } from '../security.ts';
 
 const billingZone = 'Asia/Jakarta'; // batas bulan untuk menghitung pemakaian
@@ -28,20 +29,29 @@ export function platformRoutes(app: FastifyInstance, deps: Deps): void {
     if (!org) throw notFound('Pelanggan');
     return org;
   }
-  /** Jumlah kamar dan kamar terbooking (tidak termasuk yang batal) per bulan, dihitung hotel demi hotel di bawah RLS. */
+  const getPricing = async (tx: Tx) => (await tx.one<Pricing & { updatedAt: Date }>('select tiers, booked_room_fee, fee_basis, updated_at from platform_pricing'))!;
+  /**
+   * Pemakaian per bulan dan perkiraan tagihan bulan ini, dihitung hotel demi hotel di bawah RLS.
+   * bookedRooms: kamar per booking menurut bulan booking dibuat, tanpa yang batal.
+   * soldNights: malam terjual menurut tanggal malamnya, tanpa yang batal atau dilepas.
+   */
   async function usage(tx: Tx, properties: Row[]) {
+    const pricing = await getPricing(tx);
     const thisMonth = `${todayIn(billingZone, deps.now()).slice(0, 7)}-01`;
     const out = [];
     for (const p of properties) {
       await tx.setContext({ propertyId: p.id });
       const { roomCount } = (await tx.one('select count(*)::int as room_count from rooms where active'))!;
-      const bookedRooms = await tx.many<{ month: string; count: number }>(
+      const bookedRooms = await tx.many<{ month: string; count: number; soldNights: number }>(
         `select to_char(m, 'YYYY-MM') as month,
            (select count(*)::int from reservation_rooms rr join reservations r on r.id = rr.reservation_id
-            where rr.status <> 'cancelled' and r.created_at >= m at time zone $2 and r.created_at < (m + interval '1 month') at time zone $2) as count
+            where rr.status <> 'cancelled' and r.created_at >= m at time zone $2 and r.created_at < (m + interval '1 month') at time zone $2) as count,
+           (select count(*)::int from reservation_nights n join reservation_rooms rr on rr.id = n.reservation_room_id
+            where not n.released and rr.status <> 'cancelled' and n.date >= m::date and n.date < (m + interval '1 month')::date) as sold_nights
          from generate_series($1::timestamp - make_interval(months => $3), $1::timestamp, interval '1 month') m order by m`,
         [thisMonth, billingZone, months - 1]);
-      out.push({ ...p, roomCount: roomCount as number, bookedRooms });
+      const now = bookedRooms.at(-1)!;
+      out.push({ ...p, roomCount: roomCount as number, bookedRooms, bill: hotelBill(pricing, roomCount, { bookedRooms: now.count, soldNights: now.soldNights }) });
     }
     return out;
   }
@@ -59,10 +69,25 @@ export function platformRoutes(app: FastifyInstance, deps: Deps): void {
       const hotels = Map.groupBy(await usage(tx, await tx.many('select id, org_id, name from properties')), (p) => (p as Row).orgId);
       return orgs.map((o) => {
         const own = hotels.get(o.id) ?? [];
-        const booked = own[0]?.bookedRooms.map(({ month }, i) => ({ month, count: own.reduce((s, p) => s + p.bookedRooms[i]!.count, 0) })) ?? [];
-        return { ...o, propertyCount: own.length, roomCount: own.reduce((s, p) => s + p.roomCount, 0), bookedRooms: booked };
+        const booked = own[0]?.bookedRooms.map(({ month }, i) => ({
+          month, count: own.reduce((s, p) => s + p.bookedRooms[i]!.count, 0), soldNights: own.reduce((s, p) => s + p.bookedRooms[i]!.soldNights, 0) })) ?? [];
+        return { ...o, propertyCount: own.length, roomCount: own.reduce((s, p) => s + p.roomCount, 0), bookedRooms: booked, estimatedBill: own.reduce((s, p) => s + p.bill.total, 0) };
       });
     }));
+
+  app.get('/v1/platform/pricing', { schema: { ...base, summary: 'Harga layanan yang berlaku (rupiah)' } }, (req) => asPlatform(req, getPricing));
+  const pricing = z.object({
+    tiers: z.array(z.object({ name: text(50), maxRooms: z.number().int().min(1).max(100_000).nullable().describe('null: tanpa batas, khusus golongan terakhir'), monthlyFee: money })).min(1).max(10)
+      .refine((t) => t.every((x, i) => (i === t.length - 1 ? x.maxRooms === null : x.maxRooms !== null && (i === 0 || x.maxRooms > (t[i - 1]!.maxRooms ?? Infinity)))),
+        'Batas kamar harus naik, dan hanya golongan terakhir yang tanpa batas'),
+    bookedRoomFee: money, feeBasis: z.enum(['booking', 'night']).describe('booking: sekali per kamar per booking; night: per kamar per malam'),
+  });
+  app.put('/v1/platform/pricing', { schema: { ...base, summary: 'Ubah harga layanan', body: pricing } }, (req) => asPlatform(req, async (tx) => {
+    const b = req.body as z.output<typeof pricing>;
+    req.log.info({ from: await getPricing(tx), to: b }, 'pengelola mengubah harga');
+    await tx.many('update platform_pricing set tiers = $1, booked_room_fee = $2, fee_basis = $3, updated_at = now()', [JSON.stringify(b.tiers), b.bookedRoomFee, b.feeBasis]);
+    return getPricing(tx);
+  }));
 
   const create = z.object({ organizationName: text(), ownerEmail: email });
   app.post('/v1/platform/organizations', {

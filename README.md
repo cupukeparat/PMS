@@ -86,7 +86,7 @@ npm run typecheck
 - `migrations/`: skema database, dijalankan berurutan. Jangan ubah berkas yang sudah dipakai di produksi; tambahkan berkas baru.
 - `src/modules/`: satu berkas per bagian. Integrasi Channex akan masuk sebagai submodul `src/modules/channex/`.
 - `src/permissions.ts`: izin tiap peran, dipakai bersama oleh API dan tampilan web.
-- `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka.
+- `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.
 
 ## Batasan yang diketahui
