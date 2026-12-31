@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { audit, type Ctx, type Route } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { hotelFacilities, hotelKeys, roomFacilities, roomKeys } from '../facilities.ts';
+import { base64, imageType } from '../image.ts';
 import { id, text } from '../schemas.ts';
 
 export const categories = ['pantai', 'gunung', 'sawah', 'kota', 'warisan'] as const;
@@ -26,14 +27,6 @@ async function missing(ctx: Ctx, l: { summary?: string | null; description?: str
   ].filter((x) => x !== false);
 }
 export const photoList = (ctx: Ctx) => ctx.tx.many('select id, room_type_id from listing_photos order by position, created_at, id');
-
-/** Jenis gambar dibaca dari isinya, bukan dari keterangan pengirim. */
-function imageType(b: Buffer): string | undefined {
-  if (b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg';
-  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
-  return undefined;
-}
 
 export function listingRoutes(route: Route): void {
   const tag = 'Situs pesan';
@@ -86,7 +79,6 @@ export function listingRoutes(route: Route): void {
     } });
 
   // ---------- Foto ----------
-  const base64 = (max: number) => z.string().max(Math.ceil(max / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/).transform((s) => Buffer.from(s, 'base64'));
   route({ method: 'POST', url: '/listing/photos', tag, summary: 'Tambah foto hotel atau foto tipe kamar (JPEG, PNG, atau WebP dalam base64)', permission: 'property:write', bodyLimit: 1_100_000,
     body: z.object({ roomTypeId: id.nullish(), image: base64(photoLimits.image).describe('Paling besar 600 KB; sisi terpanjang sekitar 1600 piksel'), thumb: base64(photoLimits.thumb).describe('Versi kecil, sekitar 640 piksel') }),
     handler: async (ctx, { body }) => {

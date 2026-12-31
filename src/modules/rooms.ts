@@ -13,7 +13,6 @@ const roomType = z.object({
   channelBuffer: count(0).optional().describe('Stok cadangan yang tidak dijual ke OTA atau situs lain'),
 });
 const room = z.object({ roomTypeId: id, number: text(20), floor: text(20).nullish() });
-const status = z.enum(['clean', 'dirty', 'inspected']);
 
 async function futureUse(ctx: Ctx, roomId: string): Promise<boolean> {
   return !!(await ctx.tx.one('select 1 as ok from room_occupancies where room_id = $1 and upper(period) > $2 limit 1', [roomId, ctx.today]));
@@ -92,27 +91,5 @@ export function roomRoutes(route: Route): void {
       if (!b) throw notFound('Penutupan kamar');
       await audit(ctx, 'room.unblock', b.roomId, { reason: b.blockReason });
       return { ok: true };
-    } });
-
-  // ---------- Housekeeping (tanpa data pribadi tamu) ----------
-  route({ method: 'GET', url: '/housekeeping', tag: 'Housekeeping', summary: 'Status semua kamar hari ini', permission: 'property:read',
-    handler: (ctx) => ctx.tx.many(
-      `select r.id, r.number, r.floor, t.name as room_type_name, r.housekeeping_status,
-         exists (select 1 from room_occupancies o where o.room_id = r.id and o.block_reason is not null and o.period @> $1::date) as blocked,
-         exists (select 1 from room_occupancies o join reservation_rooms rr on rr.id = o.reservation_room_id
-                 where o.room_id = r.id and rr.status = 'checked_in'
-                   and not exists (select 1 from room_occupancies n where n.reservation_room_id = rr.id and lower(n.period) > lower(o.period))) as occupied,
-         exists (select 1 from room_occupancies o join reservation_rooms rr on rr.id = o.reservation_room_id
-                 where o.room_id = r.id and rr.status = 'checked_in' and rr.departure = $1 and upper(o.period) = $1) as departing_today,
-         exists (select 1 from room_occupancies o join reservation_rooms rr on rr.id = o.reservation_room_id
-                 where o.room_id = r.id and rr.status = 'confirmed' and rr.arrival = $1) as arriving_today
-       from rooms r join room_types t on t.id = r.room_type_id where r.active order by r.number`, [ctx.today]) });
-  route({ method: 'PUT', url: '/rooms/:roomId/housekeeping-status', tag: 'Housekeeping', summary: 'Ubah status kebersihan', permission: 'housekeeping:write',
-    params: roomId, body: z.object({ status }),
-    handler: async (ctx, { params, body }) => {
-      const r = await ctx.tx.update('rooms', params.roomId, { housekeepingStatus: body.status });
-      if (!r) throw notFound('Kamar');
-      await audit(ctx, 'room.housekeeping', r.id, body);
-      return r;
     } });
 }

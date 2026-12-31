@@ -14,7 +14,7 @@ export function RoomsPage() {
   const { base, hotel, can } = useHotel();
   const toast = useToast();
   const { busy, run } = useAction();
-  const state = useApi<HkRoom[]>(`${base}/housekeeping`);
+  const state = useApi<HkRoom[]>(`${base}/housekeeping`, undefined, 30);
   const blocks = useApi<Block[]>(`${base}/room-blocks`, { from: hotel.today, to: addDays(hotel.today, 365) });
   const [filter, setFilter] = useState(0);
   const [picked, setPicked] = useState<HkRoom>();

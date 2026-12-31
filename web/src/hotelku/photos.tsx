@@ -2,34 +2,13 @@ import { useState } from 'react';
 import { api, errorText, useApi } from '../api.ts';
 import { Badge, Field, Form, Loaded, Note, Page, Section, useAction, useToast } from '../ui.tsx';
 import { useHotel } from './hotel.ts';
+import { shrink } from './image.ts';
 
 interface Photo { id: string; roomTypeId: string | null }
 interface Group { title: string; items: Record<string, string> }
 interface Chosen { facilities: string[]; other: string[] }
 interface Limits { image: number; thumb: number; hotel: number; roomType: number; total: number }
 interface Data { choices: { hotel: Group[]; room: Group[] }; limits: Limits; usedBytes: number; hotel: Chosen; roomTypes: (Chosen & { id: string; name: string })[]; photos: Photo[] }
-
-/**
- * Perkecil di peramban sampai muat di batas server: unggahan ringan, disk hemat, dan lokasi di dalam berkas foto ikut terbuang.
- * WebP lebih kecil; peramban yang tidak bisa membuatnya memakai JPEG.
- */
-async function shrink(file: File, side: number, limit: number): Promise<string> {
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error(`${file.name} tidak bisa dibaca. Pakai foto JPEG, PNG, atau WebP.`); });
-  const canvas = document.createElement('canvas'), c = canvas.getContext('2d')!;
-  try {
-    for (let size = side; size >= side / 4; size *= 0.8) {
-      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      for (const quality of [0.8, 0.65]) {
-        const webp = canvas.toDataURL('image/webp', quality), url = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', quality);
-        const data = url.split(',')[1]!;
-        if (data.length * 0.75 <= limit) return data;
-      }
-    }
-  } finally { bitmap.close(); }
-  throw new Error(`${file.name} terlalu besar. Coba foto lain.`);
-}
 
 function Photos({ title, hint, photos, max, limits, roomTypeId, reload }: { title: string; hint: string; photos: Photo[]; max: number; limits: Limits; roomTypeId: string | null; reload: () => Promise<void> }) {
   const { base, hotel } = useHotel();

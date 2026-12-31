@@ -36,6 +36,7 @@ export function Dashboard({ t }: { t: Day }) {
   const types = useApi<RoomType[]>(`${base}/room-types`);
   const rooms = useApi<HkRoom[]>(`${base}/housekeeping`);
   const revenue = useApi<Revenue>(can('reports:read') ? `${base}/revenue` : null, { from: `${t.date.slice(0, 7)}-01`, to: addDays(t.date, 1) });
+  const tasks = useApi<{ openReports: number }>(can('housekeeping:write') ? `${base}/housekeeping/tasks` : null);
   const staying = t.inHouse.length + t.departures.length + t.overdueDepartures.length;
   const people = [...t.inHouse, ...t.departures, ...t.overdueDepartures].reduce((s, r) => s + r.adults + r.children, 0);
   const dirty = rooms.data?.filter((r) => r.housekeepingStatus === 'dirty' && !r.blocked).length;
@@ -43,7 +44,8 @@ export function Dashboard({ t }: { t: Day }) {
   const unassigned = [...t.arrivals, ...t.lateArrivals].filter((r) => !r.roomNumber).length;
   const todo: [string, number, string][] = [
     ['Terlambat pulang', t.overdueDepartures.length, '#/kalender'], ['Belum datang dari hari sebelumnya', t.lateArrivals.length, '#/kalender'],
-    ['Belum dapat nomor kamar', unassigned, '#/kalender'], ['Kamar perlu dibersihkan', dirty ?? 0, '#/kamar'],
+    ['Belum dapat nomor kamar', unassigned, '#/kalender'], ['Kamar perlu dibersihkan', dirty ?? 0, can('housekeeping:write') ? '#/housekeeping' : '#/kamar'],
+    ...(tasks.data ? [['Kerusakan belum diperbaiki', tasks.data.openReports, '#/housekeeping/kerusakan'] as [string, number, string]] : []),
   ];
   return <>
     <div className="stats">

@@ -43,8 +43,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 }
 export const errorText = (e: unknown) => (e instanceof ApiError ? e.message : 'Terjadi kesalahan yang tidak terduga');
 
-/** Ambil data; dimuat ulang saat alamat berubah, saat `reload` dipanggil, dan saat tab dibuka lagi. */
-export function useApi<T = any>(path: string | null, query?: Options['query']) {
+/** Ambil data; dimuat ulang saat alamat berubah, saat `reload` dipanggil, saat tab dibuka lagi, dan tiap `every` detik bila diisi. */
+export function useApi<T = any>(path: string | null, query?: Options['query'], every?: number) {
   const key = path && JSON.stringify([path, query]);
   const [state, setState] = useState<{ key?: string | null; data?: T; error?: ApiError }>({});
   const latest = useRef(0);
@@ -63,8 +63,9 @@ export function useApi<T = any>(path: string | null, query?: Options['query']) {
     void reload();
     const onShow = () => { if (document.visibilityState === 'visible') void reload(); };
     document.addEventListener('visibilitychange', onShow);
-    return () => { latest.current++; document.removeEventListener('visibilitychange', onShow); };
-  }, [reload]);
+    const timer = every ? setInterval(onShow, every * 1000) : undefined;
+    return () => { latest.current++; clearInterval(timer); document.removeEventListener('visibilitychange', onShow); };
+  }, [reload, every]);
   const fresh = state.key === key;
   return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, loading: !fresh, reload };
 }
