@@ -31,7 +31,8 @@ main { background: var(--paper); }
 /* Isi: tiap bagian menjadi kartu */
 .section, main > .scroll, main > .cal { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); } .section { margin-top: 16px; padding: 16px 20px 18px; } main > .scroll { padding: 6px 18px; } main > .cal { padding: 0; } .section + .cal { margin-top: 16px; }
 main.solo { background: var(--card); } .section .loading, .section .empty { padding: 4px 0; } .cal-row > span, .grid th:first-child { background: var(--card); } .now { background: var(--today); }
-.bar.confirmed, .legend .confirmed { background: #1f6a95; } .bar.checked_in, .legend .checked_in { background: #1f6f5b; } .bar.checked_out, .legend .checked_out { background: var(--grey-bg); color: var(--ink); }
+/* Kalender: semua kamar yang dipesan oranye; status dibedakan lewat nuansa dan garis tepi. Sama di dua mode. */
+.bar.confirmed, .legend .confirmed, .bar.checked_in, .legend .checked_in { background: #f0a03c; color: #14293a; } .bar.checked_in, .legend .checked_in { background: #e5801f; box-shadow: inset 5px 0 #9c3413; } .bar.checked_in { padding-left: 13px; } .bar.checked_out, .legend .checked_out { background: #fad9ae; color: #14293a; box-shadow: inset 0 0 0 1px #d08a3a; }
 .key { background: var(--night); color: #fff; } .rack button { color: var(--ink); } .steps a { color: var(--ink); } .tabs a[aria-current] { border-color: var(--moon); } .room-pick .on { background: var(--pick); color: var(--on-pick); border-color: var(--pick); } .room-pick .on small { color: inherit; } .days :checked + span { background: var(--pick); color: var(--on-pick); }
 :focus-visible, .room-pick label:focus-within, .days :focus-visible + span { outline-color: var(--s1); }
 /* Invoice selalu seperti kertas, juga di mode gelap */
