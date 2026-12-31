@@ -16,7 +16,7 @@ import { TodayPage } from './today.tsx';
 import '../style.css';
 
 function Invitation({ token }: { token: string }) {
-  return <Gate name="Hotelku" title="Terima undangan" intro="Buat akun untuk mulai memakai Hotelku. Kalau email Anda sudah punya akun, isi password akun itu.">
+  return <Gate title="Terima undangan" intro="Buat akun untuk mulai memakai Hotelku. Kalau email Anda sudah punya akun, isi password akun itu.">
     <Form submit="Lanjutkan" onSubmit={async (v) => {
       const s = await api('POST', '/auth/accept-invitation', { token, name: v.text('name'), password: v.raw('password') });
       history.replaceState(null, '', '#/'); // tautan sekali pakai tidak perlu tersisa di riwayat
@@ -46,7 +46,7 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
   if (!property) {
     if (isOwner) return <main className="solo"><Page title="Buat hotel pertama Anda" sub="Data ini muncul di invoice dan bisa diubah nanti." actions={out}><NewHotel me={me} done={created} /></Page></main>;
     const suspended = me.organizations.some((o) => o.suspended);
-    return <Gate name="Hotelku" title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
+    return <Gate title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
   }
   const picker = me.properties.length > 1 ? <Select className="hotel-pick" aria-label="Pilih hotel" value={property.id} onChange={(e) => choose(e.target.value)} options={me.properties.map((p) => [p.id, p.name])} /> : <b className="hotel-name">{property.name}</b>;
   const foot = <><span>{me.user.name}<small>{roleText[property.role]}</small></span><button onClick={() => void logout()}>Keluar</button></>;
