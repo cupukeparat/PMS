@@ -1,0 +1,23 @@
+{
+  "name": "pms-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:admin": "vite --mode admin --port 5173",
+    "dev:hotelku": "vite --mode hotelku --port 5174",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build --mode admin && vite build --mode hotelku"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

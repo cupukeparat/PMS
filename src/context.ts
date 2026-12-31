@@ -4,25 +4,8 @@ import type { Config } from './config.ts';
 import type { Db, Tx } from './db.ts';
 import { todayIn } from './dates.ts';
 import { AppError, forbidden, notFound, suspended } from './errors.ts';
+import { can, type Permission, type Role } from './permissions.ts';
 import { hashToken } from './security.ts';
-
-export type Role = 'owner' | 'manager' | 'receptionist' | 'finance' | 'housekeeping';
-const permissions = {
-  'property:read': ['owner', 'manager', 'receptionist', 'finance', 'housekeeping'],
-  'property:write': ['owner', 'manager'],
-  'members:write': ['owner', 'manager'],
-  'audit:read': ['owner', 'manager'],
-  'rates:write': ['owner', 'manager'],
-  'reservations:read': ['owner', 'manager', 'receptionist', 'finance'],
-  'reservations:write': ['owner', 'manager', 'receptionist'],
-  'reservations:override': ['owner', 'manager'],
-  'folio:write': ['owner', 'manager', 'receptionist', 'finance'],
-  'folio:void': ['owner', 'manager', 'finance'],
-  'housekeeping:write': ['owner', 'manager', 'receptionist', 'housekeeping'],
-  'rooms:block': ['owner', 'manager', 'receptionist'],
-} satisfies Record<string, Role[]>;
-export type Permission = keyof typeof permissions;
-export const can = (role: Role, p: Permission) => (permissions[p] as Role[]).includes(role);
 
 export interface Deps { db: Db; config: Config; now: () => Date }
 export interface Property {

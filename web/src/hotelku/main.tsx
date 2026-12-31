@@ -1,0 +1,84 @@
+import { StrictMode, useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { api, setToken, useApi } from '../api.ts';
+import { roleText } from '../format.ts';
+import { Account, Gate, Login, logout, useToken, type Me } from '../session.tsx';
+import { Field, Form, go, Loaded, Note, Page, Select, Shell, ToastProvider, useRoute } from '../ui.tsx';
+import { CalendarPage } from './calendar.tsx';
+import { Hotel, makeHotel, type HotelData } from './hotel.ts';
+import { NewReservation } from './new-reservation.tsx';
+import { RatesPage } from './rates.tsx';
+import { InvoicePage, ReservationPage } from './reservation.tsx';
+import { Reservations } from './reservations.tsx';
+import { RoomsPage } from './rooms.tsx';
+import { HotelFields, hotelValues, SettingsPage } from './settings.tsx';
+import { TodayPage } from './today.tsx';
+import '../style.css';
+
+function Invitation({ token }: { token: string }) {
+  return <Gate name="Hotelku" title="Terima undangan" intro="Buat akun untuk mulai memakai Hotelku. Kalau email Anda sudah punya akun, isi password akun itu.">
+    <Form submit="Lanjutkan" onSubmit={async (v) => {
+      const s = await api('POST', '/auth/accept-invitation', { token, name: v.text('name'), password: v.raw('password') });
+      history.replaceState(null, '', '#/'); // tautan sekali pakai tidak perlu tersisa di riwayat
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      setToken(s.token);
+    }}>
+      <Field label="Nama Anda" wide><input name="name" autoComplete="name" maxLength={200} required autoFocus /></Field>
+      <Field label="Password" hint="Minimal 10 karakter" wide><input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required /></Field>
+    </Form></Gate>;
+}
+function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
+  const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
+  return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
+    {orgs.length > 1 && <Field label="Perusahaan" wide><Select name="org" options={orgs.map((o) => [o.id, o.name])} /></Field>}
+    <HotelFields /><Field label="Mata uang" hint="Tidak bisa diubah nanti"><Select name="currency" options={{ IDR: 'Rupiah (IDR)', USD: 'Dolar AS (USD)', SGD: 'Dolar Singapura (SGD)', MYR: 'Ringgit (MYR)', EUR: 'Euro (EUR)', AUD: 'Dolar Australia (AUD)', THB: 'Baht (THB)', JPY: 'Yen (JPY)' }} /></Field></Form>;
+}
+
+function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) {
+  const { path, query } = useRoute();
+  const [chosen, setChosen] = useState(() => localStorage.getItem('hotel'));
+  const property = me.properties.find((p) => p.id === chosen) ?? me.properties[0];
+  const state = useApi<HotelData>(property ? `/properties/${property.id}` : null);
+  const choose = (id: string) => { localStorage.setItem('hotel', id); setChosen(id); go(''); };
+  const created = async (id: string) => { await reloadMe(); choose(id); };
+  const isOwner = me.organizations.some((o) => o.isOwner && !o.suspended);
+  const out = <button className="btn" onClick={() => void logout()}>Keluar</button>;
+  if (!property) {
+    if (isOwner) return <main className="solo"><Page title="Buat hotel pertama Anda" sub="Data ini muncul di invoice dan bisa diubah nanti." actions={out}><NewHotel me={me} done={created} /></Page></main>;
+    const suspended = me.organizations.some((o) => o.suspended);
+    return <Gate name="Hotelku" title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
+  }
+  const picker = me.properties.length > 1 ? <Select className="hotel-pick" aria-label="Pilih hotel" value={property.id} onChange={(e) => choose(e.target.value)} options={me.properties.map((p) => [p.id, p.name])} /> : <b className="hotel-name">{property.name}</b>;
+  const foot = <><span>{me.user.name}<small>{roleText[property.role]}</small></span><button onClick={() => void logout()}>Keluar</button></>;
+  const frame = (nav: { path: string; label: string }[], current: string, body: ReactNode) => <Shell name="Hotelku" nav={nav} current={current} top={picker} foot={foot}>{body}</Shell>;
+  if (state.error && !state.data) return frame([], '', <Note tone="bad">{state.error.message}</Note>);
+  if (!state.data) return frame([], '', <p className="loading">Memuat…</p>);
+
+  const ctx = makeHotel(state.data, () => { void state.reload(); void reloadMe(); });
+  const desk = ctx.can('reservations:read'), manage = ctx.can('property:write');
+  const pages: { path: string; label: string; show: boolean; view: () => ReactNode }[] = [
+    { path: 'hari-ini', label: 'Hari ini', show: desk, view: () => <TodayPage /> },
+    { path: 'kalender', label: 'Kalender', show: desk, view: () => <CalendarPage /> },
+    { path: 'reservasi', label: 'Reservasi', show: desk, view: () => (path[1] === 'baru' ? <NewReservation key={String(query)} query={query} /> : path[1] ? <ReservationPage key={path[1]} id={path[1]} /> : <Reservations />) },
+    { path: 'harga', label: 'Harga dan stok', show: desk, view: () => <RatesPage /> },
+    { path: 'kamar', label: 'Kamar', show: true, view: () => <RoomsPage /> },
+    { path: 'pengaturan', label: 'Pengaturan', show: manage, view: () => <SettingsPage tab={path[1] ?? ''} /> },
+    { path: 'akun', label: 'Akun saya', show: true, view: () => <Account me={me} /> },
+  ];
+  const nav = pages.filter((p) => p.show);
+  if (isOwner) nav.push({ path: 'hotel-baru', label: 'Tambah hotel', show: true, view: () => <Page title="Tambah hotel"><NewHotel me={me} done={created} /></Page> });
+  const page = nav.find((p) => p.path === path[0]) ?? nav[0]!;
+  const invoice = path[0] === 'invoice' && path[1] && desk;
+  return <Hotel value={ctx} key={property.id}>{frame(nav, invoice ? 'reservasi' : page.path, invoice ? <InvoicePage id={path[1]!} /> : page.view())}</Hotel>;
+}
+function App() {
+  const token = useToken();
+  const { path } = useRoute();
+  if (path[0] === 'undangan' && path[1]) return <Invitation token={path[1]} />;
+  return token ? <Home key={token} /> : <Login name="Hotelku" intro="Untuk pemilik dan staf hotel. Belum punya akun? Minta tautan undangan dari pengelola hotel Anda." />;
+}
+function Home() {
+  const state = useApi<Me>('/me');
+  return <Loaded state={state}>{(me) => <Workspace me={me} reloadMe={state.reload} />}</Loaded>;
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><ToastProvider><App /></ToastProvider></StrictMode>);
