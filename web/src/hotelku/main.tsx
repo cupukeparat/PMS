@@ -6,6 +6,7 @@ import { Account, Gate, Login, logout, useToken, type Me } from '../session.tsx'
 import { Field, Form, go, Loaded, Note, Page, Select, Shell, ToastProvider, useRoute } from '../ui.tsx';
 import { CalendarPage } from './calendar.tsx';
 import { Hotel, makeHotel, type HotelData } from './hotel.ts';
+import { HousekeepingPage } from './housekeeping.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { NewReservation } from './new-reservation.tsx';
 import { PhotosPage } from './photos.tsx';
@@ -35,7 +36,7 @@ function ThemeButton() {
   const { theme, toggle } = useTheme();
   return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
 }
-const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
+const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', housekeeping: 'clean', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
 function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
   const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
   return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
@@ -70,6 +71,7 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
     { path: 'kalender', label: 'Kalender', show: desk, view: () => <CalendarPage /> },
     { path: 'reservasi', label: 'Reservasi', show: desk, view: () => (path[1] === 'baru' ? <NewReservation key={String(query)} query={query} /> : path[1] ? <ReservationPage key={path[1]} id={path[1]} /> : <Reservations />) },
     { path: 'harga', label: 'Harga dan stok', show: desk, view: () => <RatesPage /> },
+    { path: 'housekeeping', label: 'Housekeeping', show: ctx.can('housekeeping:write'), view: () => <HousekeepingPage tab={path[1] ?? ''} /> },
     { path: 'kamar', label: 'Kamar', show: true, view: () => <RoomsPage /> },
     { path: 'foto-fasilitas', label: 'Foto dan fasilitas', show: manage, view: () => <PhotosPage tab={path[1] ?? ''} /> },
     { path: 'pengaturan', label: 'Pengaturan', show: manage, view: () => <SettingsPage tab={path[1] ?? ''} /> },

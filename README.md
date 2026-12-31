@@ -77,9 +77,9 @@ npm run typecheck
 |---|---|
 | owner | Semua hotel dalam perusahaannya |
 | manager | Semua hal di satu hotel, kecuali mengatur pemilik dan manajer |
-| receptionist | Reservasi, check-in/out, pembayaran, tutup kamar rusak |
+| receptionist | Reservasi, check-in/out, pembayaran, tutup kamar rusak, membagi tugas kebersihan |
 | finance | Melihat reservasi; mencatat dan membatalkan tagihan, invoice |
-| housekeeping | Status kamar, tanpa data tamu |
+| housekeeping | Tugas kebersihan, status kamar, dan laporan kerusakan, tanpa data tamu atau harga |
 
 ## Susunan kode
 
@@ -88,6 +88,7 @@ npm run typecheck
 - `src/permissions.ts`: izin tiap peran, dipakai bersama oleh API dan tampilan web.
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
 - `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
+- `src/modules/housekeeping.ts`: tugas harian, pembagian ke petugas, dan laporan kerusakan. Tugas dibaca dari keadaan kamar, tidak dibuat di awal hari; tabelnya hanya mencatat siapa mengerjakan dan kapan. Jangan menambah data tamu ke jawaban API di berkas ini.
 - `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
 - `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.
@@ -100,5 +101,7 @@ npm run typecheck
 - Pesanan dari situs belum dikirim lewat email atau WhatsApp; staf melihatnya di halaman Hari ini.
 - Pencarian di situs memeriksa hotel satu per satu. Cukup untuk puluhan hotel; di atas itu perlu disaring di database dulu.
 - Foto disimpan di database (paling banyak 30 per hotel), jadi ikut tersalin saat backup.
+- Foto kerusakan juga di database: paling banyak 3 per laporan dan 20 MB per hotel (`damageLimits`). Saat penuh, foto dari laporan yang paling lama selesai dihapus otomatis; laporannya tetap ada.
+- Daftar tugas di HP petugas menyegar tiap 20 detik selama halaman terbuka; belum ada pemberitahuan ke HP.
 - Pembayaran hanya dicatat; belum terhubung ke payment gateway.
 - Pembatasan percobaan login disimpan di memori, jadi berlaku per proses server.

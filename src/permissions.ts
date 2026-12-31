@@ -13,6 +13,7 @@ const permissions = {
   'folio:write': ['owner', 'manager', 'receptionist', 'finance'],
   'folio:void': ['owner', 'manager', 'finance'],
   'housekeeping:write': ['owner', 'manager', 'receptionist', 'housekeeping'],
+  'housekeeping:manage': ['owner', 'manager', 'receptionist'],
   'rooms:block': ['owner', 'manager', 'receptionist'],
 } satisfies Record<string, Role[]>;
 export type Permission = keyof typeof permissions;
