@@ -19,6 +19,8 @@ const permissions = {
   'reservations:override': ['owner', 'manager'],
   'folio:write': ['owner', 'manager', 'receptionist', 'finance'],
   'folio:void': ['owner', 'manager', 'finance'],
+  'finance:read': ['owner', 'manager', 'finance'],
+  'finance:write': ['owner', 'manager', 'finance'],
   'housekeeping:write': ['owner', 'manager', 'receptionist', 'housekeeping'],
   'housekeeping:manage': ['owner', 'manager', 'receptionist'],
   'rooms:block': ['owner', 'manager', 'receptionist'],

@@ -1,6 +1,6 @@
 # PMS Hotel
 
-PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping, beserta tampilan webnya di `web/`, ditambah API publik untuk situs pesan kamar ([bobo](https://github.com/cupukeparat/bobo)). Koneksi Channex, biaya operasional, dan review belum ada.
+PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping, beserta tampilan webnya di `web/`, ditambah API publik untuk situs pesan kamar ([bobo](https://github.com/cupukeparat/bobo)). Biaya dan pendapatan hotel dicatat di menu Keuangan. Koneksi Channex, komisi OTA otomatis, dan review belum ada.
 
 Teknologi: TypeScript di Node.js 22 (dijalankan langsung, tanpa build), Fastify, PostgreSQL 16.
 
@@ -78,7 +78,7 @@ npm run typecheck
 | owner | Semua hotel dalam perusahaannya |
 | manager (di web: Admin) | Semua hal di satu hotel, kecuali mengatur pemilik dan manajer |
 | receptionist | Reservasi, check-in/out, pembayaran, tutup kamar rusak, membagi tugas kebersihan |
-| finance | Melihat reservasi; mencatat dan membatalkan tagihan, invoice |
+| finance | Melihat reservasi; mencatat dan membatalkan tagihan, invoice; menu Keuangan |
 | housekeeping | Tugas kebersihan, status kamar, dan laporan kerusakan, tanpa data tamu atau harga |
 | security (Satpam) | Nama dan nomor kamar tamu yang datang dan pulang hari ini saja (`GET /gate`) |
 
@@ -90,6 +90,7 @@ npm run typecheck
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
 - `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
 - `src/modules/housekeeping.ts`: tugas harian, pembagian ke petugas, dan laporan kerusakan. Tugas dibaca dari keadaan kamar, tidak dibuat di awal hari; tabelnya hanya mencatat siapa mengerjakan dan kapan. Jangan menambah data tamu ke jawaban API di berkas ini.
+- `src/modules/finance.ts`, `src/finance.ts`: biaya dan pendapatan di luar tagihan tamu, beserta kategorinya. Pendapatan tamu dihitung langsung dari `folio_entries` dan tidak disalin, jadi jangan dicatat dua kali. Pajak dan service tidak dihitung sebagai pendapatan.
 - `src/fonnte.ts`, `src/modules/whatsapp.ts`, `src/modules/task-notice.ts`: pesan WhatsApp lewat Fonnte dengan token tiap hotel. Pesan dikirim setelah transaksi tersimpan (`after` di definisi rute). Hanya Owner yang bisa mengisi token. Token tidak pernah dikembalikan API atau ditulis ke log.
 - `src/modules/access.ts`: siapa boleh mereset password siapa. Satu akun berlaku di semua hotel, jadi baca penjelasannya sebelum mengubah.
 - `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
@@ -105,6 +106,7 @@ npm run typecheck
 - Pencarian di situs memeriksa hotel satu per satu. Cukup untuk puluhan hotel; di atas itu perlu disaring di database dulu.
 - Foto disimpan di database (paling banyak 30 per hotel), jadi ikut tersalin saat backup.
 - Foto kerusakan juga di database: paling banyak 3 per laporan dan 20 MB per hotel (`damageLimits`). Saat penuh, foto dari laporan yang paling lama selesai dihapus otomatis; laporannya tetap ada.
+- Keuangan adalah laporan laba sederhana menurut tanggal catatan, bukan pembukuan lengkap: belum ada neraca, saldo kas, biaya berulang otomatis, atau ekspor. Foto bukti di database, paling banyak 50 MB per hotel (`receiptLimits`); saat penuh, foto baru ditolak dan tidak ada yang dihapus.
 - Daftar tugas di HP petugas menyegar tiap 20 detik selama halaman terbuka. Pemberitahuan WhatsApp menunggu 30 detik di memori, jadi hilang bila server mulai ulang saat itu.
 - Pembayaran hanya dicatat; belum terhubung ke payment gateway.
 - Pembatasan percobaan login disimpan di memori, jadi berlaku per proses server.

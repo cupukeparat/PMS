@@ -6,6 +6,7 @@ import { Account, Gate, Login, logout, useToken, type Me } from '../session.tsx'
 import { Field, Form, go, Loaded, Note, Page, Select, Shell, ToastProvider, useRoute } from '../ui.tsx';
 import { CalendarPage } from './calendar.tsx';
 import { Hotel, makeHotel, type HotelData } from './hotel.ts';
+import { FinancePage } from './finance.tsx';
 import { GatePage } from './gate.tsx';
 import { HousekeepingPage } from './housekeeping.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -54,7 +55,7 @@ function ThemeButton() {
   const { theme, toggle } = useTheme();
   return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
 }
-const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', housekeeping: 'clean', 'tamu-hari-ini': 'arrive', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
+const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', keuangan: 'finance', housekeeping: 'clean', 'tamu-hari-ini': 'arrive', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
 function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
   const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
   return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
@@ -89,6 +90,7 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
     { path: 'kalender', label: 'Kalender', show: desk, view: () => <CalendarPage /> },
     { path: 'reservasi', label: 'Reservasi', show: desk, view: () => (path[1] === 'baru' ? <NewReservation key={String(query)} query={query} /> : path[1] ? <ReservationPage key={path[1]} id={path[1]} /> : <Reservations />) },
     { path: 'harga', label: 'Harga dan stok', show: desk, view: () => <RatesPage /> },
+    { path: 'keuangan', label: 'Keuangan', show: ctx.can('finance:read'), view: () => <FinancePage tab={path[1] ?? ''} /> },
     { path: 'housekeeping', label: 'Housekeeping', show: ctx.can('housekeeping:write'), view: () => <HousekeepingPage tab={path[1] ?? ''} /> },
     { path: 'tamu-hari-ini', label: 'Tamu hari ini', show: ctx.can('gate:read') && !desk, view: () => <GatePage /> },
     { path: 'kamar', label: 'Kamar', show: ctx.can('rooms:read'), view: () => <RoomsPage /> },

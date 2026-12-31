@@ -6,6 +6,7 @@ import { hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCom
 import { tenantRoutes, type Deps } from './context.ts';
 import { AppError, fromPgError } from './errors.ts';
 import { authRoutes } from './modules/auth.ts';
+import { financeRoutes } from './modules/finance.ts';
 import { folioRoutes } from './modules/folio.ts';
 import { housekeepingRoutes } from './modules/housekeeping.ts';
 import { listingRoutes } from './modules/listing.ts';
@@ -62,6 +63,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; authRateLim
   rateRoutes(route);
   reservationRoutes(route);
   folioRoutes(route);
+  financeRoutes(route);
   listingRoutes(route);
   publicRoutes(app, deps);
   return app;

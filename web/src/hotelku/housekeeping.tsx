@@ -114,7 +114,7 @@ function Manager(p: ListProps) {
 
 // ---------- Foto ----------
 /** Digambar di canvas: aturan keamanan situs melarang alamat gambar sementara, dan fotonya hanya boleh dibaca staf yang masuk. */
-function Picture({ type, data, label }: { type: string; data?: string; label: string }) {
+export function Picture({ type, data, label }: { type: string; data?: string; label: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!data) return;
