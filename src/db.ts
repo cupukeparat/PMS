@@ -36,8 +36,8 @@ export class Tx {
     return this.one<T>(sql, [id, ...keys.map((k) => values[k])]);
   }
   /** Konteks RLS; berlaku hanya sampai transaksi ini selesai. */
-  async setContext(ctx: { userId?: string; orgId?: string; propertyId?: string; inviteHash?: string; platformUserId?: string; publicSite?: 'on'; bookingHash?: string }): Promise<void> {
-    const names = { userId: 'app.user_id', orgId: 'app.org_id', propertyId: 'app.property_id', inviteHash: 'app.invite_hash', platformUserId: 'app.platform_user_id', publicSite: 'app.public_site', bookingHash: 'app.booking_hash' } as const;
+  async setContext(ctx: { userId?: string; orgId?: string; propertyId?: string; inviteHash?: string; platformUserId?: string; publicSite?: 'on'; bookingHash?: string; resetHash?: string }): Promise<void> {
+    const names = { userId: 'app.user_id', orgId: 'app.org_id', propertyId: 'app.property_id', inviteHash: 'app.invite_hash', platformUserId: 'app.platform_user_id', publicSite: 'app.public_site', bookingHash: 'app.booking_hash', resetHash: 'app.reset_hash' } as const;
     for (const [k, v] of Object.entries(ctx))
       if (v !== undefined) await this.#client.query('select set_config($1, $2, true)', [names[k as keyof typeof names], v]);
   }

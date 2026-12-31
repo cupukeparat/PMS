@@ -1,7 +1,12 @@
 // Dipakai API untuk menolak dan tampilan web untuk menyembunyikan tombol.
-export type Role = 'owner' | 'manager' | 'receptionist' | 'finance' | 'housekeeping';
+export type Role = 'owner' | 'manager' | 'receptionist' | 'finance' | 'housekeeping' | 'security';
 const permissions = {
-  'property:read': ['owner', 'manager', 'receptionist', 'finance', 'housekeeping'],
+  // Nama dan alamat hotel saja; dibutuhkan semua peran untuk membuka aplikasi.
+  'property:read': ['owner', 'manager', 'receptionist', 'finance', 'housekeeping', 'security'],
+  'rooms:read': ['owner', 'manager', 'receptionist', 'finance', 'housekeeping'],
+  'rates:read': ['owner', 'manager', 'receptionist', 'finance'],
+  // Satpam: nama tamu yang datang dan pulang hari ini beserta nomor kamarnya.
+  'gate:read': ['owner', 'manager', 'receptionist', 'security'],
   'property:write': ['owner', 'manager'],
   'members:write': ['owner', 'manager'],
   'audit:read': ['owner', 'manager'],

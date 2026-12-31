@@ -64,7 +64,7 @@ const stay = z.number().int().min(1).max(365).nullish();
 
 export function rateRoutes(route: Route): void {
   const tag = 'Harga';
-  route({ method: 'GET', url: '/rate-plans', tag, summary: 'Daftar paket harga', permission: 'property:read',
+  route({ method: 'GET', url: '/rate-plans', tag, summary: 'Daftar paket harga', permission: 'rates:read',
     handler: (ctx) => ctx.tx.many('select * from rate_plans order by name') });
   route({ method: 'POST', url: '/rate-plans', tag, summary: 'Tambah paket harga', permission: 'rates:write', body: plan,
     handler: async (ctx, { body }) => {
@@ -81,7 +81,7 @@ export function rateRoutes(route: Route): void {
       return p;
     } });
 
-  route({ method: 'GET', url: '/rates', tag, summary: 'Harga dan aturan per tanggal', permission: 'property:read', query: dateRange(120),
+  route({ method: 'GET', url: '/rates', tag, summary: 'Harga dan aturan per tanggal', permission: 'rates:read', query: dateRange(120),
     handler: (ctx, { query }) => getRates(ctx.tx, null, query.from, query.to) });
   const change = z.object({
     price: money.nullish().describe('null: kembali ke harga dasar paket'),
@@ -114,7 +114,7 @@ export function rateRoutes(route: Route): void {
       return { updatedDays: rows.length };
     } });
 
-  route({ method: 'GET', url: '/inventory', tag, summary: 'Stok per tipe kamar per tanggal. Angka negatif berarti overbooking', permission: 'property:read', query: dateRange(120),
+  route({ method: 'GET', url: '/inventory', tag, summary: 'Stok per tipe kamar per tanggal. Angka negatif berarti overbooking', permission: 'rates:read', query: dateRange(120),
     handler: async (ctx, { query }) => {
       const buffers = new Map((await ctx.tx.many('select id, channel_buffer from room_types')).map((t) => [t.id, t.channelBuffer as number]));
       return (await getStock(ctx.tx, null, query.from, query.to))

@@ -99,7 +99,7 @@ function Manager(p: ListProps) {
   };
   return <>
     <Progress done={done.length} total={all.length} />
-    {!d.staff.length && <Note tone="warn">Belum ada staf dengan peran Housekeeping. Pemilik atau manajer bisa mengundangnya di Pengaturan, tab Staf.</Note>}
+    {!d.staff.length && <Note tone="warn">Belum ada staf dengan peran Housekeeping. Owner atau Admin bisa mengundangnya di Pengaturan, tab Pengguna.</Note>}
     <div className="actions task-tools">{free.length > 0 && d.staff.length > 0 && <button className="btn primary" onClick={() => setOpen('split')}>Bagi rata {free.length} kamar</button>}
       {idle.length > 0 && d.staff.length > 0 && <button className="btn" onClick={() => setOpen('add')}>Tambah tugas kamar lain</button>}</div>
     {all.length > 0 && <div className="chips">{[['', 'Semua', all] as const, ['none', 'Belum dibagi', free] as const, ...[...names].map(([id, name]) => [id, name, all.filter((r) => r.assignedTo === id)] as const)].map(([id, name, rooms]) => <button key={id} className={id === picked ? 'chip on' : 'chip'} aria-pressed={id === picked} onClick={() => setPerson(id)}>{name} <b>{id === 'none' ? rooms.length : `${rooms.filter((r) => r.state === 'done').length}/${rooms.length}`}</b></button>)}</div>}

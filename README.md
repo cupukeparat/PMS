@@ -49,7 +49,7 @@ node --env-file=.env src/create-admin.ts email@contoh.com "Nama"
 
 ### Memasang ke server
 
-1. `npm ci`, jalankan migrasi, lalu mulai ulang API. `ALLOW_SIGNUP=false` (pelanggan baru masuk lewat undangan admin) dan `TRUST_PROXY=true`.
+1. `npm ci`, jalankan migrasi, lalu mulai ulang API. Isi `SECRET_KEY` sekali dengan `openssl rand -base64 32` (mengenkripsi token Fonnte; simpan salinannya di luar server). `ALLOW_SIGNUP=false` (pelanggan baru masuk lewat undangan admin) dan `TRUST_PROXY=true`.
 2. Bangun `web/`, lalu pasang [`deploy/web.conf`](deploy/web.conf) di Nginx untuk kedua domain. Berkas itu hanya membuka `/v1`; `/docs` tetap tertutup.
 3. Buat pengelola pertama.
 
@@ -76,10 +76,11 @@ npm run typecheck
 | Peran | Akses |
 |---|---|
 | owner | Semua hotel dalam perusahaannya |
-| manager | Semua hal di satu hotel, kecuali mengatur pemilik dan manajer |
+| manager (di web: Admin) | Semua hal di satu hotel, kecuali mengatur pemilik dan manajer |
 | receptionist | Reservasi, check-in/out, pembayaran, tutup kamar rusak, membagi tugas kebersihan |
 | finance | Melihat reservasi; mencatat dan membatalkan tagihan, invoice |
 | housekeeping | Tugas kebersihan, status kamar, dan laporan kerusakan, tanpa data tamu atau harga |
+| security (Satpam) | Nama dan nomor kamar tamu yang datang dan pulang hari ini saja (`GET /gate`) |
 
 ## Susunan kode
 
@@ -89,19 +90,21 @@ npm run typecheck
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
 - `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
 - `src/modules/housekeeping.ts`: tugas harian, pembagian ke petugas, dan laporan kerusakan. Tugas dibaca dari keadaan kamar, tidak dibuat di awal hari; tabelnya hanya mencatat siapa mengerjakan dan kapan. Jangan menambah data tamu ke jawaban API di berkas ini.
+- `src/fonnte.ts`, `src/modules/whatsapp.ts`, `src/modules/task-notice.ts`: pesan WhatsApp lewat Fonnte dengan token tiap hotel. Pesan dikirim setelah transaksi tersimpan (`after` di definisi rute). Token tidak pernah dikembalikan API atau ditulis ke log.
+- `src/modules/access.ts`: siapa boleh mereset password siapa. Satu akun berlaku di semua hotel, jadi baca penjelasannya sebelum mengubah.
 - `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
 - `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.
 
 ## Batasan yang diketahui
 
-- Undangan belum dikirim lewat email; tautannya disalin dan diteruskan sendiri oleh pengundang.
-- Lupa password belum ada. Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
+- Undangan dan reset password dikirim lewat WhatsApp bila token Fonnte diisi, atau tautannya disalin sendiri. Email belum ada.
+- Lupa password: staf meminta tautan reset ke Admin atau Owner. Akun Owner dan akun yang dipakai di lebih dari satu perusahaan belum bisa direset lewat aplikasi. Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
 - Tutup hari (`POST /night-audit`) dijalankan staf, belum otomatis. Check-out tetap menagihkan malam yang belum tertagih.
 - Pesanan dari situs belum dikirim lewat email atau WhatsApp; staf melihatnya di halaman Hari ini.
 - Pencarian di situs memeriksa hotel satu per satu. Cukup untuk puluhan hotel; di atas itu perlu disaring di database dulu.
 - Foto disimpan di database (paling banyak 30 per hotel), jadi ikut tersalin saat backup.
 - Foto kerusakan juga di database: paling banyak 3 per laporan dan 20 MB per hotel (`damageLimits`). Saat penuh, foto dari laporan yang paling lama selesai dihapus otomatis; laporannya tetap ada.
-- Daftar tugas di HP petugas menyegar tiap 20 detik selama halaman terbuka; belum ada pemberitahuan ke HP.
+- Daftar tugas di HP petugas menyegar tiap 20 detik selama halaman terbuka. Pemberitahuan WhatsApp menunggu 30 detik di memori, jadi hilang bila server mulai ulang saat itu.
 - Pembayaran hanya dicatat; belum terhubung ke payment gateway.
 - Pembatasan percobaan login disimpan di memori, jadi berlaku per proses server.

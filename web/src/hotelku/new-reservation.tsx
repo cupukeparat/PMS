@@ -50,7 +50,7 @@ export function NewReservation({ query }: { query: URLSearchParams }) {
           <div className="price"><b>{money(o.total)}</b><span>{daysBetween(arrival, departure)} malam, termasuk pajak</span></div>
           <button className="btn" disabled={!ok && !force} onClick={() => add(o)}>{roomFor(o) ? `Pilih kamar ${wanted!.number}` : 'Pilih'}</button></li>;
       })}</ul> : <Empty>Tidak ada tipe kamar yang cukup untuk jumlah tamu ini, atau paket harganya belum dibuat.</Empty>)}</Loaded>}
-      {override && <Check label="Tetap izinkan bila penuh atau dilarang aturan jual" hint="Khusus pemilik dan manajer. Reservasi yang melebihi stok ditandai overbooking." checked={force} onChange={(e) => setForce(e.target.checked)} />}
+      {override && <Check label="Tetap izinkan bila penuh atau dilarang aturan jual" hint="Khusus Owner dan Admin. Reservasi yang melebihi stok ditandai overbooking." checked={force} onChange={(e) => setForce(e.target.checked)} />}
     </Section>
     {picks.length > 0 && <Section title="Data reservasi">
       <ul className="rows">{picks.map((p, i) => <li key={i}><b>{p.count} × {p.offer.roomTypeName}{p.roomId && ` (kamar ${wanted?.number})`}</b><span>{p.offer.ratePlanName}, {dateLong(p.arrival)}, {daysBetween(p.arrival, p.departure)} malam, {p.adults} dewasa{p.children > 0 && `, ${p.children} anak`}</span><span className="push">{money(p.offer.total * p.count)}</span>

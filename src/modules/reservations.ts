@@ -190,6 +190,18 @@ const listSql = `
 
 export function reservationRoutes(route: Route): void {
   const tag = 'Reservasi';
+  // Untuk satpam: jangan menambah harga, kontak, kode booking, atau tamu di luar hari ini.
+  route({ method: 'GET', url: '/gate', tag, summary: 'Tamu yang datang dan pulang hari ini: nama, nomor kamar, dan sudah atau belum', permission: 'gate:read',
+    handler: async (ctx) => {
+      const rows = await ctx.tx.many(`select x.guest_name, x.room_number, x.status, x.arrival, x.departure from (${listSql}) x
+        where (x.arrival = $1 and x.status in ('confirmed','checked_in')) or (x.departure = $1 and x.status in ('checked_in','checked_out')) order by x.guest_name, x.room_number`, [ctx.today]);
+      const pick = (list: typeof rows, done: string) => list.map((r) => ({ guestName: r.guestName, roomNumber: r.roomNumber, done: r.status === done }));
+      return {
+        date: ctx.today,
+        arrivals: pick(rows.filter((r) => r.arrival === ctx.today && r.status !== 'checked_out'), 'checked_in'),
+        departures: pick(rows.filter((r) => r.departure === ctx.today && r.status !== 'confirmed'), 'checked_out'),
+      };
+    } });
   const params = z.object({ reservationId: id });
   const rrParams = z.object({ reservationRoomId: id });
   const overbook = z.boolean().default(false).describe('Pemilik atau manajer saja');

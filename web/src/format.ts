@@ -21,7 +21,9 @@ export function money(amount: number, currency: string, decimals: number): strin
 }
 
 export const statusText: Record<string, string> = { confirmed: 'Akan datang', checked_in: 'Menginap', checked_out: 'Sudah pulang', cancelled: 'Batal', no_show: 'Tidak datang' };
-export const roleText: Record<string, string> = { owner: 'Pemilik', manager: 'Manajer', receptionist: 'Resepsionis', finance: 'Keuangan', housekeeping: 'Housekeeping' };
+export const roleText: Record<string, string> = { owner: 'Owner', manager: 'Admin', receptionist: 'Resepsionis', finance: 'Keuangan', housekeeping: 'Housekeeping', security: 'Satpam' };
+/** 6281234567890 menjadi 0812-3456-7890; nomor negara lain memakai +. */
+export const phoneText = (p: string) => (p.startsWith('62') ? `0${p.slice(2)}`.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3') : `+${p}`);
 export const sourceText: Record<string, string> = { direct: 'Langsung', walk_in: 'Datang langsung (walk-in)', phone: 'Telepon', website: 'Situs web', ota: 'OTA' };
 export const methodText: Record<string, string> = { cash: 'Tunai', bank_transfer: 'Transfer bank', card: 'Kartu', qris: 'QRIS', ewallet: 'E-wallet', ota: 'Sudah dibayar ke OTA', other: 'Lainnya' };
 export const chargeText: Record<string, string> = { fnb: 'Makanan dan minuman', laundry: 'Laundry', minibar: 'Minibar', spa: 'Spa', transport: 'Transportasi', extra_bed: 'Kasur tambahan', damage: 'Kerusakan', other: 'Lainnya' };
