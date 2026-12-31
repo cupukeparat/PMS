@@ -87,7 +87,8 @@ npm run typecheck
 - `src/modules/`: satu berkas per bagian. Integrasi Channex akan masuk sebagai submodul `src/modules/channex/`.
 - `src/permissions.ts`: izin tiap peran, dipakai bersama oleh API dan tampilan web.
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
-- `src/modules/listing.ts`: profil hotel dan foto untuk situs pesan, diisi pemilik atau manajer.
+- `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
+- `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
 - `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.
 

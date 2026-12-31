@@ -6,7 +6,7 @@ import { addStaff, booking, createHotel, createWorld, type Hotel, type World } f
 let w: World, a: Hotel, b: Hotel;
 const jpeg = (n = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20, n)]).toString('base64');
 const token = () => randomBytes(32).toString('base64url');
-const profile = { published: true, category: 'kota', summary: 'Dekat stasiun', description: 'Hotel kecil.', facilities: ['wifi'], freeCancelDays: 2 };
+const profile = { published: true, category: 'kota', summary: 'Dekat stasiun', description: 'Hotel kecil.', freeCancelDays: 2 };
 async function publish(h: Hotel, slug: string, city: string, extra: object = {}) {
   await w.ok(h.token, 'PATCH', h.base, { city, address: 'Jl. Contoh 1', phone: '021 555 0101' });
   await w.ok(h.token, 'POST', `${h.base}/listing/photos`, { image: jpeg(), thumb: jpeg(2) });
@@ -50,6 +50,30 @@ test('foto diperiksa isinya dan bisa dibuka tanpa login', async () => {
   assert.equal((await w.call(a.token, 'DELETE', `${a.base}/listing/photos/${url.split('/').pop()}`)).body.error.code, 'last_photo');
   const rec = await addStaff(w, a, 'receptionist', 'rec@contoh.test');
   assert.equal((await w.call(rec, 'GET', `${a.base}/listing`)).status, 403);
+});
+
+test('fasilitas hotel dan kamar, termasuk isian bebas, tampil di situs', async () => {
+  const [t] = await w.ok(a.token, 'GET', `${a.base}/room-types`);
+  assert.equal((await w.call(a.token, 'PUT', `${a.base}/facilities`, { facilities: ['helipad'] })).body.error.code, 'unknown_facility');
+  await w.ok(a.token, 'PUT', `${a.base}/facilities`, { facilities: ['wifi', 'kolam', 'wifi'], other: ['Kolam pancing', 'kolam pancing'] });
+  await w.ok(a.token, 'PUT', `${a.base}/facilities/${t.id}`, { facilities: ['ac', 'wifi'], other: ['Radio antik'] });
+  assert.equal((await w.call(b.token, 'PUT', `${b.base}/facilities/${t.id}`, { facilities: [] })).status, 404);
+  const h = await get('/hotels/hotel-a');
+  assert.deepEqual(h.facilities.sort(), ['ac', 'kolam', 'wifi']);
+  assert.deepEqual(h.facilityGroups.at(-1), { title: 'Lainnya', items: [{ key: null, label: 'Kolam pancing' }] });
+  assert.deepEqual(h.rooms.find((r: any) => r.id === t.id).facilityGroups.flatMap((g: any) => g.items.map((i: any) => i.label)), ['AC', 'Wi-Fi di kamar', 'Radio antik']);
+  const saved = await w.ok(a.token, 'GET', `${a.base}/facilities`);
+  assert.deepEqual(saved.hotel, { facilities: ['wifi', 'kolam'], other: ['Kolam pancing'] });
+});
+
+test('foto dibatasi ukuran dan jumlahnya', async () => {
+  const [t] = await w.ok(b.token, 'GET', `${b.base}/room-types`), url = `${b.base}/listing/photos`;
+  const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600_001)]).toString('base64');
+  assert.equal((await w.call(b.token, 'POST', url, { image: big, thumb: jpeg() })).status, 400);
+  const sent = await Promise.all(Array.from({ length: 12 }, () => w.call(b.token, 'POST', url, { roomTypeId: t.id, image: jpeg(), thumb: jpeg() })));
+  assert.equal(sent.filter((r) => r.status < 300).length, 10);
+  assert.equal(sent.find((r) => r.status === 409)!.body.error.code, 'too_many_photos');
+  await w.ok(b.token, 'POST', url, { image: jpeg(), thumb: jpeg() }); // batas foto hotel terpisah
 });
 
 test('harga situs sama dengan tagihan di PMS, dan pesanan masuk ke hotel yang benar', async () => {

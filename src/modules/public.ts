@@ -4,6 +4,7 @@ import { audit, type Ctx, type Deps, type Property } from '../context.ts';
 import type { Tx } from '../db.ts';
 import { addDays, daysBetween, eachNight, todayIn } from '../dates.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
+import { describe, hotelFacilities, roomFacilities } from '../facilities.ts';
 import { date, email, id, money, text } from '../schemas.ts';
 import { hashToken } from '../security.ts';
 import { getStock, lockRoomTypes } from '../stock.ts';
@@ -66,7 +67,9 @@ type Offer = Awaited<ReturnType<typeof offers>>[number];
 const cheapest = (list: Offer[]) => list.filter((o) => !o.problem).sort((a, b) => a.nightly - b.nightly)[0] ?? null;
 
 const card = (ctx: Ctx, l: Record<string, any>) => ({
-  slug: l.slug, name: ctx.property.name, city: String(ctx.property.city ?? '').trim(), area: l.area, category: l.category, summary: l.summary, facilities: l.facilities });
+  slug: l.slug, name: ctx.property.name, city: String(ctx.property.city ?? '').trim(), area: l.area, category: l.category, summary: l.summary });
+/** Kunci fasilitas hotel dan semua tipe kamarnya, untuk menyaring hasil pencarian. */
+const facilityKeys = (ctx: Ctx, types: Record<string, any>[]) => [...new Set([...ctx.property.facilities as string[], ...types.flatMap((t) => t.facilities as string[])])];
 const photoUrl = (propertyId: string, photoId: string) => `/v1/public/photos/${propertyId}/${photoId}`;
 const time = (t: unknown) => String(t).slice(0, 5);
 const cancelLimit = (arrival: string, days: number | null) => (days === null ? null : addDays(arrival, -days));
@@ -95,7 +98,7 @@ export function publicRoutes(app: FastifyInstance, deps: Deps): void {
         const c = card(ctx, l), key = c.city.toLowerCase();
         if (!cities.has(key)) cities.set(key, c.city);
         if (q.city && key !== q.city.toLowerCase()) continue;
-        hotels.push({ ...c, photos: (await photoList(ctx)).slice(0, 6).map((p) => photoUrl(ctx.propertyId, p.id)), best: cheapest(await offers(ctx, q)) });
+        hotels.push({ ...c, facilities: facilityKeys(ctx, await ctx.tx.many('select facilities from room_types where active')), photos: (await photoList(ctx)).slice(0, 6).map((p) => photoUrl(ctx.propertyId, p.id)), best: cheapest(await offers(ctx, q)) });
       }
       return { cities: [...cities.values()].sort((a, b) => a.localeCompare(b, 'id')), hotels };
     });
@@ -106,12 +109,12 @@ export function publicRoutes(app: FastifyInstance, deps: Deps): void {
     visit(async (tx) => {
       const { l, ctx } = await open(tx, (req.params as z.output<typeof slug>).slug), q = req.query as z.output<typeof detail>;
       const photos = await photoList(ctx), list = await offers(ctx, q), sold = new Set(list.map((o) => o.roomTypeId));
-      const types = await ctx.tx.many('select id, name, description, beds, size_m2, max_adults, max_children from room_types where active order by name');
+      const types = await ctx.tx.many('select id, name, description, beds, size_m2, max_adults, max_children, facilities, facilities_other from room_types where active order by name');
       return {
-        ...card(ctx, l), description: l.description, houseRules: l.houseRules, freeCancelDays: l.freeCancelDays, today: ctx.today,
+        ...card(ctx, l), facilities: facilityKeys(ctx, types), facilityGroups: describe(hotelFacilities, ctx.property.facilities as string[], ctx.property.facilitiesOther as string[]), description: l.description, houseRules: l.houseRules, freeCancelDays: l.freeCancelDays, today: ctx.today,
         address: ctx.property.address, phone: ctx.property.phone, checkIn: time(ctx.property.checkInTime), checkOut: time(ctx.property.checkOutTime),
         photos: photos.map((p) => ({ url: photoUrl(ctx.propertyId, p.id), roomTypeId: p.roomTypeId })),
-        rooms: types.filter((t) => sold.has(t.id)), offers: list, best: cheapest(list),
+        rooms: types.filter((t) => sold.has(t.id)).map(({ facilities, facilitiesOther, ...t }) => ({ ...t, facilityGroups: describe(roomFacilities, facilities, facilitiesOther) })), offers: list, best: cheapest(list),
       };
     }));
 
