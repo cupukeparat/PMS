@@ -31,7 +31,7 @@ const reset = (token: string, id: string, body: object = {}, hotel = h) => w.cal
 const redeem = (token: string, password = next) => w.call(null, 'POST', '/v1/auth/reset-password', { token, password });
 const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise((r) => setTimeout(r, 20)); };
 
-test('token Fonnte: tersimpan terenkripsi, tidak pernah dikembalikan, dan hanya untuk owner dan admin', async () => {
+test('token Fonnte: tersimpan terenkripsi, tidak pernah dikembalikan, dan hanya diisi owner', async () => {
   const wa = `${h.base}/whatsapp`;
   const rec = await addStaff(w, h, 'receptionist', 'rec-u@contoh.test');
   assert.equal((await w.call(rec, 'GET', wa)).status, 403);
@@ -39,8 +39,9 @@ test('token Fonnte: tersimpan terenkripsi, tidak pernah dikembalikan, dan hanya 
   assert.equal((await w.call(other.token, 'GET', wa)).status, 404);
   assert.deepEqual((await w.ok(mgr, 'POST', `${wa}/test`, { phone: '0812-3456-7890' })).sent, false);
   assert.equal(sent.length, 0);
-  assert.equal((await w.call(mgr, 'PUT', `${wa}/token`, { token: 'dua token' })).status, 400);
-  await w.ok(mgr, 'PUT', `${wa}/token`, { token: TOKEN });
+  assert.equal((await w.call(h.token, 'PUT', `${wa}/token`, { token: 'dua token' })).status, 400);
+  assert.equal((await w.call(mgr, 'PUT', `${wa}/token`, { token: TOKEN })).status, 403);
+  await w.ok(h.token, 'PUT', `${wa}/token`, { token: TOKEN });
   const got = await w.ok(h.token, 'GET', wa);
   assert.deepEqual([got.connected, got.tokenHint], [true, '1234']);
   assert.ok(!JSON.stringify([got, await w.ok(h.token, 'GET', `${h.base}/audit-log`)]).includes(TOKEN));
@@ -187,4 +188,48 @@ test('pembagian tugas dikirim sebagai satu pesan, sekali saja, dan bisa dimatika
   await w.ok(mgr, 'PATCH', `${h.base}/whatsapp`, { notifyTasks: false });
   await assign(0); await new Promise((r) => setTimeout(r, 150));
   assert.equal(sent.length, 1);
+});
+
+test('lupa password: ke WhatsApp yang terdaftar, jawaban selalu sama, dan tidak membuka jalan ambil alih', async () => {
+  const forgot = async (email: string, expected: number) => {
+    sent = [];
+    assert.deepEqual(await w.ok(null as never, 'POST', '/v1/auth/forgot-password', { email }), { ok: true });
+    await until(() => sent.length > 0 && expected > 0);
+    if (!expected) await new Promise((r) => setTimeout(r, 200));
+    assert.equal(sent.length, expected, email);
+    return /reset\/(\S+)/.exec(sent[0]?.message ?? '')?.[1] as string;
+  };
+  await forgot('tidak-ada@contoh.test', 0);
+  await forgot('hotel-u@contoh.test', 0); // nomor belum diisi
+  const owner = await member('hotel-u@contoh.test');
+  await patch(h.token, owner.id, { phone: '081277770000' });
+  const t = await forgot('hotel-u@contoh.test', 1);
+  assert.equal(sent[0]!.target, '6281277770000');
+  assert.equal((await redeem(t)).status, 200);
+  assert.equal((await redeem(t)).status, 400);
+  h.token = (await login('hotel-u@contoh.test', next)).body.token;
+
+  // Hotel tanpa token, akun di dua perusahaan, staf nonaktif, dan pengelola SaaS
+  await patch(other.token, (await member('hotel-x@contoh.test', other)).id, {});
+  await w.ok(other.token, 'PATCH', `${other.base}/members/${(await member('hotel-x@contoh.test', other)).id}`, { phone: '081277771111' });
+  await forgot('hotel-x@contoh.test', 0);
+  assert.ok((await member('hk-u@contoh.test')).phone);
+  await forgot('hk-u@contoh.test', 0);
+  const pos = await member('pos@contoh.test'), link = await forgot('pos@contoh.test', 1);
+  await patch(h.token, pos.id, { active: false });
+  assert.equal((await redeem(link)).status, 400);
+  await forgot('pos@contoh.test', 0);
+  await patch(h.token, pos.id, { active: true });
+  await forgot('pos@contoh.test', 1); await forgot('pos@contoh.test', 1);
+  await forgot('pos@contoh.test', 0); // paling banyak 3 per jam
+  await w.admin.query('insert into platform_admins (user_id) values ($1)', [owner.userId]);
+  await forgot('hotel-u@contoh.test', 0);
+  await w.admin.query('delete from platform_admins where user_id = $1', [owner.userId]);
+
+  // Staf di dua hotel satu perusahaan: nomor dari Admin salah satu hotel tidak dipercaya
+  const { id } = await w.ok(h.token, 'POST', '/v1/properties', { organizationId: h.orgId, name: 'Hotel kedua' });
+  const inv = await w.ok(h.token, 'POST', `/v1/properties/${id}/invitations`, { email: 'rec-u@contoh.test', role: 'manager' });
+  await w.ok(null as never, 'POST', '/v1/auth/accept-invitation', { token: inv.token, password: pw });
+  await patch(mgr, (await member('rec-u@contoh.test')).id, { phone: '081255556666' });
+  await forgot('rec-u@contoh.test', 0);
 });

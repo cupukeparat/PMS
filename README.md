@@ -90,7 +90,7 @@ npm run typecheck
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
 - `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
 - `src/modules/housekeeping.ts`: tugas harian, pembagian ke petugas, dan laporan kerusakan. Tugas dibaca dari keadaan kamar, tidak dibuat di awal hari; tabelnya hanya mencatat siapa mengerjakan dan kapan. Jangan menambah data tamu ke jawaban API di berkas ini.
-- `src/fonnte.ts`, `src/modules/whatsapp.ts`, `src/modules/task-notice.ts`: pesan WhatsApp lewat Fonnte dengan token tiap hotel. Pesan dikirim setelah transaksi tersimpan (`after` di definisi rute). Token tidak pernah dikembalikan API atau ditulis ke log.
+- `src/fonnte.ts`, `src/modules/whatsapp.ts`, `src/modules/task-notice.ts`: pesan WhatsApp lewat Fonnte dengan token tiap hotel. Pesan dikirim setelah transaksi tersimpan (`after` di definisi rute). Hanya Owner yang bisa mengisi token. Token tidak pernah dikembalikan API atau ditulis ke log.
 - `src/modules/access.ts`: siapa boleh mereset password siapa. Satu akun berlaku di semua hotel, jadi baca penjelasannya sebelum mengubah.
 - `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
 - `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
@@ -99,7 +99,7 @@ npm run typecheck
 ## Batasan yang diketahui
 
 - Undangan dan reset password dikirim lewat WhatsApp bila token Fonnte diisi, atau tautannya disalin sendiri. Email belum ada.
-- Lupa password: staf meminta tautan reset ke Admin atau Owner. Akun Owner dan akun yang dipakai di lebih dari satu perusahaan belum bisa direset lewat aplikasi. Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
+- Lupa password: tautan dikirim ke WhatsApp akun bila token Fonnte dan nomornya terisi; bila tidak, staf meminta tautan ke Admin atau Owner. Akun yang dipakai di lebih dari satu perusahaan, dan staf yang bekerja di beberapa hotel, tidak dilayani otomatis (alasannya di `src/modules/access.ts`). Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
 - Tutup hari (`POST /night-audit`) dijalankan staf, belum otomatis. Check-out tetap menagihkan malam yang belum tertagih.
 - Pesanan dari situs belum dikirim lewat email atau WhatsApp; staf melihatnya di halaman Hari ini.
 - Pencarian di situs memeriksa hotel satu per satu. Cukup untuk puluhan hotel; di atas itu perlu disaring di database dulu.

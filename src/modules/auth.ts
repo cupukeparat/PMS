@@ -6,7 +6,8 @@ import type { Tx } from '../db.ts';
 import { AppError, badRequest, conflict, forbidden } from '../errors.ts';
 import { email, password, text } from '../schemas.ts';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../security.ts';
-import { resetRefusal } from './access.ts';
+import { resetRefusal, selfResetChannel } from './access.ts';
+import { sendWhatsapp } from './whatsapp.ts';
 
 export function authRoutes(app: FastifyInstance, deps: Deps): void {
   const tags = ['Akun'];
@@ -107,6 +108,31 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
     });
   });
 
+  async function sendForgotLink(address: string): Promise<void> {
+    const token = newToken();
+    const job = await deps.db.tx(async (tx) => {
+      // Kunci baris akun supaya batas jumlah tetap berlaku untuk permintaan bersamaan.
+      const user = await tx.one('select id, name from users where email = $1 for update', [address]);
+      const c = user && await selfResetChannel(tx, user.id);
+      if (!user || !c) return;
+      const recent = (await tx.one(`select count(*)::int as n from password_resets where user_id = $1 and created_by = $1 and created_at > now() - interval '1 hour'`, [user.id]))!.n;
+      if (recent >= 3) return;
+      await tx.many(`insert into password_resets (token_hash, property_id, user_id, created_by, expires_at) values ($1,$2,$3,$3, now() + interval '1 hour')`, [hashToken(token), c.propertyId, user.id]);
+      await tx.many(`insert into audit_log (property_id, user_id, action, entity_id, details) values ($1,$2,'member.forgot_password',$3,$4)`, [c.propertyId, user.id, c.membershipId, JSON.stringify({ name: user.name })]);
+      return { propertyId: c.propertyId, name: user.name as string, phone: c.phone, hotel: c.hotel };
+    });
+    if (job) await sendWhatsapp(deps, job.propertyId, { kind: 'reset', recipient: job.name, phone: job.phone,
+      text: `Halo ${job.name}, ada permintaan membuat password baru Hotelku (${job.hotel}):\n${deps.config.hotelkuUrl}/#/reset/${token}\n\nBerlaku 1 jam dan hanya bisa dipakai sekali. Bila bukan Anda yang meminta, abaikan pesan ini dan jangan teruskan.` });
+  }
+  const forgot = z.object({ email });
+  app.post('/v1/auth/forgot-password', {
+    config: strict, schema: { tags, summary: 'Lupa password: kirim tautan reset ke WhatsApp akun ini. Jawabannya selalu sama, terdaftar atau tidak', body: forgot },
+  }, async (req) => {
+    // Tidak ditunggu, supaya lama jawaban tidak membocorkan email yang terdaftar.
+    sendForgotLink((req.body as z.output<typeof forgot>).email).catch((e: Error) => console.error('Lupa password gagal:', e.message));
+    return { ok: true };
+  });
+
   const reset = z.object({ token: z.string().max(200), password });
   app.post('/v1/auth/reset-password', {
     config: strict, schema: { tags, summary: 'Buat password baru dengan tautan reset; semua sesi lama dikeluarkan', body: reset },
@@ -118,11 +144,15 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
       await tx.setContext({ resetHash });
       const r = await tx.one('delete from password_resets where token_hash = $1 and expires_at > now() returning *', [resetHash]);
       if (!r) throw invalid();
-      await tx.setContext({ propertyId: r.propertyId });
-      const { orgId } = (await tx.one('select org_id from properties where id = $1', [r.propertyId]))!;
-      await tx.setContext({ orgId });
-      // Diperiksa ulang: sejak tautan dibuat, perannya bisa naik, bergabung ke hotel lain, atau pembuatnya sudah diberhentikan.
-      if (await resetRefusal(tx, { orgId, propertyId: r.propertyId, actorId: r.createdBy, targetId: r.userId })) throw invalid();
+      if (r.createdBy === r.userId) {
+        if ((await selfResetChannel(tx, r.userId))?.propertyId !== r.propertyId) throw invalid();
+      } else {
+        await tx.setContext({ propertyId: r.propertyId });
+        const { orgId } = (await tx.one('select org_id from properties where id = $1', [r.propertyId]))!;
+        await tx.setContext({ orgId });
+        // Diperiksa ulang: sejak tautan dibuat, perannya bisa naik, bergabung ke hotel lain, atau pembuatnya sudah diberhentikan.
+        if (await resetRefusal(tx, { orgId, propertyId: r.propertyId, actorId: r.createdBy, targetId: r.userId })) throw invalid();
+      }
       await tx.setContext({ userId: r.userId });
       await tx.update('users', r.userId, { passwordHash: await hashPassword(b.password) });
       await tx.many('delete from password_resets where user_id = $1', [r.userId]);
