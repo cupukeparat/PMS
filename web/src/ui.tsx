@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, errorText } from './api.ts';
+import mark from './assets/logo-mark.webp';
 
 // ---------- Alamat halaman: #/bagian/id?kunci=nilai ----------
 export function useRoute(): { path: string[]; query: URLSearchParams } {
@@ -130,10 +131,10 @@ export function CopyBox({ text }: { text: string }) {
   return <div className="copy"><input readOnly aria-label="Tautan" value={text} onFocus={(e) => e.target.select()} />
     <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(text).then(() => toast('Tersalin'), () => toast('Tidak bisa menyalin otomatis; salin tautannya secara manual', true))}>Salin</button></div>;
 }
-export const Logo = ({ name }: { name: string }) => <span className="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M20.5 21.5A9 9 0 0 1 12 7a9.5 9.5 0 1 0 12.5 12.5 9 9 0 0 1-4 2z" /></svg>{name}</span>;
+export const Logo = ({ name }: { name: string }) => <span className="logo"><img src={mark} alt="" width={54} height={41} />{name}</span>;
 
 // ---------- Kerangka ----------
-export interface NavItem { path: string; label: string }
+export interface NavItem { path: string; label: string; icon?: ReactNode }
 export function Shell({ name, nav, current, top, foot, children }: { name: string; nav: NavItem[]; current: string; top?: ReactNode; foot?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [current]);
@@ -141,7 +142,7 @@ export function Shell({ name, nav, current, top, foot, children }: { name: strin
     <aside className={open ? 'side open' : 'side'}>
       <div className="side-top"><Logo name={name} /><button className="menu-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Tutup' : 'Menu'}</button></div>
       <div className="side-body">{top}
-        <nav>{nav.map((n) => <a key={n.path} href={`#/${n.path}`} aria-current={n.path === current ? 'page' : undefined} onClick={() => setOpen(false)}>{n.label}</a>)}</nav>
+        <nav>{nav.map((n) => <a key={n.path} href={`#/${n.path}`} aria-current={n.path === current ? 'page' : undefined} onClick={() => setOpen(false)}>{n.icon}{n.label}</a>)}</nav>
         <div className="side-foot">{foot}</div>
       </div>
     </aside>

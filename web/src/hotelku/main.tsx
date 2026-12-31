@@ -6,6 +6,7 @@ import { Account, Gate, Login, logout, useToken, type Me } from '../session.tsx'
 import { Field, Form, go, Loaded, Note, Page, Select, Shell, ToastProvider, useRoute } from '../ui.tsx';
 import { CalendarPage } from './calendar.tsx';
 import { Hotel, makeHotel, type HotelData } from './hotel.ts';
+import { Icon, type IconName } from './icons.tsx';
 import { NewReservation } from './new-reservation.tsx';
 import { RatesPage } from './rates.tsx';
 import { InvoicePage, ReservationPage } from './reservation.tsx';
@@ -14,9 +15,11 @@ import { RoomsPage } from './rooms.tsx';
 import { HotelFields, hotelValues, SettingsPage } from './settings.tsx';
 import { TodayPage } from './today.tsx';
 import '../style.css';
+import './theme.css';
+import { useTheme } from './theme.ts';
 
 function Invitation({ token }: { token: string }) {
-  return <Gate name="Hotelku" title="Terima undangan" intro="Buat akun untuk mulai memakai Hotelku. Kalau email Anda sudah punya akun, isi password akun itu.">
+  return <Gate title="Terima undangan" intro="Buat akun untuk mulai memakai Hotelku. Kalau email Anda sudah punya akun, isi password akun itu.">
     <Form submit="Lanjutkan" onSubmit={async (v) => {
       const s = await api('POST', '/auth/accept-invitation', { token, name: v.text('name'), password: v.raw('password') });
       history.replaceState(null, '', '#/'); // tautan sekali pakai tidak perlu tersisa di riwayat
@@ -27,6 +30,11 @@ function Invitation({ token }: { token: string }) {
       <Field label="Password" hint="Minimal 10 karakter" wide><input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required /></Field>
     </Form></Gate>;
 }
+function ThemeButton() {
+  const { theme, toggle } = useTheme();
+  return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
+}
+const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', kamar: 'room', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
 function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
   const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
   return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
@@ -46,11 +54,11 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
   if (!property) {
     if (isOwner) return <main className="solo"><Page title="Buat hotel pertama Anda" sub="Data ini muncul di invoice dan bisa diubah nanti." actions={out}><NewHotel me={me} done={created} /></Page></main>;
     const suspended = me.organizations.some((o) => o.suspended);
-    return <Gate name="Hotelku" title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
+    return <Gate title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
   }
   const picker = me.properties.length > 1 ? <Select className="hotel-pick" aria-label="Pilih hotel" value={property.id} onChange={(e) => choose(e.target.value)} options={me.properties.map((p) => [p.id, p.name])} /> : <b className="hotel-name">{property.name}</b>;
-  const foot = <><span>{me.user.name}<small>{roleText[property.role]}</small></span><button onClick={() => void logout()}>Keluar</button></>;
-  const frame = (nav: { path: string; label: string }[], current: string, body: ReactNode) => <Shell name="Hotelku" nav={nav} current={current} top={picker} foot={foot}>{body}</Shell>;
+  const foot = <><ThemeButton /><span>{me.user.name}<small>{roleText[property.role]}</small></span><button onClick={() => void logout()}>Keluar</button></>;
+  const frame = (nav: { path: string; label: string }[], current: string, body: ReactNode) => <Shell name="Hotelku" nav={nav.map((n) => ({ path: n.path, label: n.label, icon: icons[n.path] && <Icon name={icons[n.path]!} /> }))} current={current} top={picker} foot={foot}>{body}</Shell>;
   if (state.error && !state.data) return frame([], '', <Note tone="bad">{state.error.message}</Note>);
   if (!state.data) return frame([], '', <p className="loading">Memuat…</p>);
 

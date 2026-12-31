@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, getToken, setToken } from './api.ts';
-import { Field, Form, Logo, Page, Section, useToast } from './ui.tsx';
+import logo from './assets/logo.webp';
+import { Field, Form, Page, Section, useToast } from './ui.tsx';
 
 export interface Me {
   isPlatformAdmin: boolean;
@@ -25,7 +26,7 @@ export async function logout(): Promise<void> {
 }
 
 /** Halaman di luar login: ilustrasi malam di satu sisi, formulir di sisi lain. */
-export function Gate({ name, title, intro, children }: { name: string; title: string; intro: ReactNode; children?: ReactNode }) {
+export function Gate({ title, intro, children }: { title: string; intro: ReactNode; children?: ReactNode }) {
   const lit = new Set([1, 4, 6, 11, 12, 15, 21, 22, 26, 29, 33]);
   return <div className="gate">
     <div className="gate-art" aria-hidden="true">
@@ -42,11 +43,11 @@ export function Gate({ name, title, intro, children }: { name: string; title: st
         <path d="M0 740q120-40 240-8M600 800H0v-45q150-30 300-8t300-22z" fill="#0b1326" />
       </svg>
     </div>
-    <div className="gate-form"><Logo name={name} /><h1>{title}</h1><p>{intro}</p>{children}</div>
+    <div className="gate-form"><img className="gate-logo" src={logo} alt="bobo" /><h1>{title}</h1><p>{intro}</p>{children}</div>
   </div>;
 }
 export function Login({ name, intro }: { name: string; intro: string }) {
-  return <Gate name={name} title="Masuk" intro={intro}>
+  return <Gate title={`Masuk ke ${name}`} intro={intro}>
     <Form submit="Masuk" onSubmit={async (v) => setToken((await api('POST', '/auth/login', { email: v.text('email'), password: v.raw('password') })).token)}>
       <Field label="Email" wide><input name="email" type="email" autoComplete="username" required autoFocus /></Field>
       <Field label="Password" wide><input name="password" type="password" autoComplete="current-password" required /></Field>

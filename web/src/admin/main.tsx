@@ -141,7 +141,7 @@ function Admin() {
   const { path } = useRoute();
   const state = useApi<Me>('/me');
   return <Loaded state={state}>{(me) => {
-    if (!me.isPlatformAdmin) return <Gate name="BoboHost" title="Bukan akun pengelola" intro={<>Halaman ini khusus pengelola layanan. Untuk mengurus hotel, buka <a href={hotelkuUrl}>Hotelku</a>.</>}><button className="btn" onClick={() => void logout()}>Keluar</button></Gate>;
+    if (!me.isPlatformAdmin) return <Gate title="Bukan akun pengelola" intro={<>Halaman ini khusus pengelola layanan. Untuk mengurus hotel, buka <a href={hotelkuUrl}>Hotelku</a>.</>}><button className="btn" onClick={() => void logout()}>Keluar</button></Gate>;
     return <Shell name="BoboHost" nav={[{ path: 'pelanggan', label: 'Pelanggan' }, { path: 'pengaturan', label: 'Pengaturan harga' }, { path: 'akun', label: 'Akun saya' }]} current={path[0] ?? 'pelanggan'} foot={<><span>{me.user.name}</span><button onClick={() => void logout()}>Keluar</button></>}>
       {path[0] === 'akun' ? <Account me={me} /> : path[0] === 'pengaturan' ? <PricingPage /> : path[1] ? <Customer key={path[1]} id={path[1]} /> : <Customers />}
     </Shell>;
