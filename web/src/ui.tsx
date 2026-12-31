@@ -134,7 +134,7 @@ export function CopyBox({ text }: { text: string }) {
 export const Logo = ({ name }: { name: string }) => <span className="logo"><img src={mark} alt="" width={54} height={41} />{name}</span>;
 
 // ---------- Kerangka ----------
-export interface NavItem { path: string; label: string }
+export interface NavItem { path: string; label: string; icon?: ReactNode }
 export function Shell({ name, nav, current, top, foot, children }: { name: string; nav: NavItem[]; current: string; top?: ReactNode; foot?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [current]);
@@ -142,7 +142,7 @@ export function Shell({ name, nav, current, top, foot, children }: { name: strin
     <aside className={open ? 'side open' : 'side'}>
       <div className="side-top"><Logo name={name} /><button className="menu-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Tutup' : 'Menu'}</button></div>
       <div className="side-body">{top}
-        <nav>{nav.map((n) => <a key={n.path} href={`#/${n.path}`} aria-current={n.path === current ? 'page' : undefined} onClick={() => setOpen(false)}>{n.label}</a>)}</nav>
+        <nav>{nav.map((n) => <a key={n.path} href={`#/${n.path}`} aria-current={n.path === current ? 'page' : undefined} onClick={() => setOpen(false)}>{n.icon}{n.label}</a>)}</nav>
         <div className="side-foot">{foot}</div>
       </div>
     </aside>

@@ -5,6 +5,7 @@ const permissions = {
   'property:write': ['owner', 'manager'],
   'members:write': ['owner', 'manager'],
   'audit:read': ['owner', 'manager'],
+  'reports:read': ['owner', 'manager', 'finance'],
   'rates:write': ['owner', 'manager'],
   'reservations:read': ['owner', 'manager', 'receptionist', 'finance'],
   'reservations:write': ['owner', 'manager', 'receptionist'],

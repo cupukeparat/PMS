@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { audit, type Ctx, type Route } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
-import { id, money, text } from '../schemas.ts';
+import { dateRange, id, money, text } from '../schemas.ts';
 import { applyTaxes } from '../tax.ts';
 import { getTaxRules } from './rates.ts';
 
@@ -175,6 +175,13 @@ export function folioRoutes(route: Route): void {
       await audit(ctx, 'invoice.void', inv.reservationId, { number: inv.number, reason: body.reason });
       return inv;
     } });
+
+  route({ method: 'GET', url: '/revenue', tag, permission: 'reports:read', query: dateRange(366),
+    summary: 'Pendapatan yang sudah ditagihkan, sebelum pajak dan service, menurut tanggal bisnis (`to` tidak ikut)',
+    handler: (ctx, { query }) => ctx.tx.one(
+      `select coalesce(sum(net_amount) filter (where category = 'room'), 0)::bigint as room,
+              coalesce(sum(net_amount) filter (where category <> 'room'), 0)::bigint as other, coalesce(sum(net_amount), 0)::bigint as total
+       from folio_entries where kind = 'charge' and voided_at is null and business_date >= $1 and business_date < $2`, [query.from, query.to]) });
 
   route({ method: 'POST', url: '/night-audit', tag, permission: 'folio:write',
     summary: 'Tutup hari: tagihkan malam yang sudah lewat untuk semua tamu menginap. Aman diulang',

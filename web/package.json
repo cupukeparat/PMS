@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build --mode admin && vite build --mode hotelku"
   },
   "dependencies": {
+    "@fontsource-variable/lora": "^6.0.2",
     "@fontsource-variable/manrope": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
