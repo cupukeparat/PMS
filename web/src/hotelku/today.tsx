@@ -5,7 +5,7 @@ import { Badge, Dialog, Form, go, Loaded, Note, Page, Section } from '../ui.tsx'
 import { Dashboard, greeting } from './dashboard.tsx';
 import { useHotel, type RatePlan, type RoomType, type StayRow, type Tax } from './hotel.ts';
 
-interface Today { date: string; rooms: { total: number; sold: number; blocked: number }; arrivals: StayRow[]; lateArrivals: StayRow[]; departures: StayRow[]; overdueDepartures: StayRow[]; inHouse: StayRow[]; newWebBookings: StayRow[] }
+interface Today { date: string; rooms: { total: number; sold: number; blocked: number }; arrivals: StayRow[]; lateArrivals: StayRow[]; departures: StayRow[]; overdueDepartures: StayRow[]; inHouse: StayRow[]; newWebBookings: StayRow[]; heldCards: (StayRow & { cardName: string; idType: string })[] }
 
 export function StayTable({ rows, showStatus }: { rows: StayRow[]; showStatus?: boolean }) {
   return <div className="scroll"><table><thead><tr><th>Tamu</th><th>Kamar</th><th>Menginap</th><th className="num">Orang</th>{showStatus && <th>Status</th>}<th>Kode</th></tr></thead>
@@ -53,6 +53,10 @@ export function TodayPage() {
         {t.newWebBookings.length > 0 && <Section title="Pesanan baru dari situs" count={t.newWebBookings.length}><p className="muted">Masuk dalam dua hari terakhir.</p><StayTable rows={t.newWebBookings} showStatus /></Section>}
         {lists.map((l) => (l.rows.length || l.empty) && <Section key={l.title} title={l.title} count={l.rows.length}>
           {l.warn && <Note tone="warn">{l.warn}</Note>}{l.rows.length ? <StayTable rows={l.rows} /> : <p className="empty">{l.empty}</p>}</Section>)}
+        {t.heldCards.length > 0 && <Section title="Kartu identitas yang dititipkan" count={t.heldCards.length}>
+          {t.heldCards.some((c) => c.status === 'checked_out') && <Note tone="warn">Ada tamu yang sudah check-out tetapi kartunya masih di hotel. Hubungi tamunya.</Note>}
+          <div className="scroll"><table><thead><tr><th>Kamar</th><th>Pemilik kartu</th><th>Kartu</th><th>Pulang</th><th>Status</th></tr></thead><tbody>{t.heldCards.map((c) => <tr key={c.reservationRoomId} className="click" onClick={() => go(`reservasi/${c.reservationId}`)}>
+            <td><b>{c.roomNumber}</b></td><td><a href={`#/reservasi/${c.reservationId}`}>{c.cardName}</a></td><td>{c.idType}</td><td>{dayMonth(c.departure)}</td><td><Badge tone={c.status}>{statusText[c.status]}</Badge></td></tr>)}</tbody></table></div></Section>}
       </>;
     }}</Loaded>
     {audit === 'ask' && <Dialog title="Tutup hari" onClose={() => setAudit(false)}><Form submit="Tutup hari" onSubmit={async () => { setAudit(await api('POST', `${base}/night-audit`)); void state.reload(); }}>

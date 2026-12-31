@@ -85,3 +85,5 @@ dialog { border: 0; border-radius: 12px; padding: 0; width: min(560px, calc(100v
 }
 @media (prefers-reduced-motion: no-preference) { .btn, .side nav a { transition: background .12s; } }
 @media print { .side, .no-print, .toasts { display: none !important; } .shell { display: block; } main { padding: 0; } body { font-size: 12px; } }
+.sop-head { grid-column: 1 / -1; margin: 6px 0 -4px; font-size: 1rem; } .sop-done { list-style: none; margin: 6px 0; padding: 0; }
+.sop-edit { margin: 0 0 12px; padding-left: 22px; } .sop-edit li { padding: 5px 0; } .sop-edit li > input { width: min(100%, 520px); } .sop-edit .check { display: inline-flex; margin: 0 14px; } .sop-edit .link { margin-right: 12px; }

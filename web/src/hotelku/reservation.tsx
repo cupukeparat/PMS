@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react';
 import { api, ApiError, useApi } from '../api.ts';
-import { addDays, chargeText, cleanText, dateShort, dateTime, dayMonth, daysBetween, methodText, sourceText, statusText, stay } from '../format.ts';
-import { Badge, Check, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useToast } from '../ui.tsx';
-import { useHotel, type Entry, type Folio, type Reservation, type StayRoom } from './hotel.ts';
+import { addDays, chargeText, dateShort, dateTime, dayMonth, daysBetween, methodText, sourceText, statusText, stay } from '../format.ts';
+import { Badge, Check, Choice, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useAction, useToast } from '../ui.tsx';
+import { CheckInDialog, RoomPicker, type FreeRoom } from './check-in.tsx';
+import { useHotel, type CheckInRecord, type Entry, type Folio, type Reservation, type StayRoom } from './hotel.ts';
 
-interface FreeRoom { id: string; number: string; roomTypeName: string; housekeepingStatus: string; sameType: boolean }
 type Open =
   | { kind: 'checkin' | 'room' | 'stay' | 'noshow' | 'checkout'; room: StayRoom }
   | { kind: 'pay' | 'refund'; amount?: number }
@@ -15,6 +15,7 @@ type Open =
 export function ReservationPage({ id }: { id: string }) {
   const { base, can, money, hotel } = useHotel();
   const toast = useToast();
+  const action = useAction();
   const path = `${base}/reservations/${id}`;
   const state = useApi<Reservation>(path);
   const folio = useApi<Folio>(`${path}/folio`);
@@ -27,6 +28,7 @@ export function ReservationPage({ id }: { id: string }) {
     close(); toast(done); await refresh();
   };
   const write = can('reservations:write');
+  const returnCard = (x: StayRoom) => <button className="btn" disabled={action.busy} onClick={() => void action.run(async () => { await api('POST', `${base}/reservation-rooms/${x.id}/card-return`); await refresh(); }, 'Kartu identitas dikembalikan')}>Kembalikan kartu</button>;
   const locked = !!folio.data?.invoices.some((i) => !i.voidedAt);
   return <><a className="back" href="#/reservasi">Semua reservasi</a><Loaded state={state}>{(r) => {
     const confirmed = r.rooms.filter((x) => x.status === 'confirmed');
@@ -40,11 +42,14 @@ export function ReservationPage({ id }: { id: string }) {
         return <article key={x.id}><div className={current ? 'key' : 'key none'}>{current?.number ?? (x.status === 'confirmed' ? '?' : '–')}</div>
           <div><h3>{x.roomTypeName}</h3><p>{stay(x)}, {daysBetween(x.arrival, x.departure)} malam. {x.adults} dewasa{x.children > 0 && `, ${x.children} anak`}. {x.ratePlanName}.</p>
             {nights.length > 0 && <details><summary>Harga per malam</summary><ul className="nights">{nights.map((n) => <li key={n.date}><span>{dayMonth(n.date)}</span>{money(n.price)}</li>)}</ul></details>}
-            {x.assignments.length > 1 && <p className="muted">Pindah kamar: {x.assignments.map((a) => a.number).join(' ke ')}</p>}</div>
+            {x.assignments.length > 1 && <p className="muted">Pindah kamar: {x.assignments.map((a) => a.number).join(' ke ')}</p>}
+            {x.checkIn && <CheckInFacts k={x.checkIn} />}</div>
           <Badge tone={x.status}>{statusText[x.status]}</Badge>
+          {write && x.checkIn?.cardHeld && !x.checkIn.cardReturnedAt && x.status === 'checked_out' && <div className="actions">{returnCard(x)}</div>}
           {write && (x.status === 'confirmed' || x.status === 'checked_in') && <div className="actions">
             {x.status === 'confirmed' && x.arrival <= hotel.today && x.departure > hotel.today && <button className="btn primary" onClick={() => setOpen({ kind: 'checkin', room: x })}>Check-in</button>}
             {x.status === 'checked_in' && <button className="btn primary" onClick={() => setOpen({ kind: 'checkout', room: x })}>Check-out</button>}
+            {x.checkIn?.cardHeld && !x.checkIn.cardReturnedAt && returnCard(x)}
             <button className="btn" onClick={() => setOpen({ kind: 'room', room: x })}>{current ? 'Pindah kamar' : 'Pilih kamar'}</button>
             <button className="btn" onClick={() => setOpen({ kind: 'stay', room: x })}>Ubah tanggal</button>
             {x.status === 'confirmed' && x.arrival <= hotel.today && <button className="btn" onClick={() => setOpen({ kind: 'noshow', room: x })}>Tidak datang</button>}</div>}
@@ -73,6 +78,13 @@ export function ReservationPage({ id }: { id: string }) {
     </Page>;
   }}</Loaded></>;
 }
+function CheckInFacts({ k }: { k: CheckInRecord }) {
+  const { hotel } = useHotel();
+  const skipped = k.steps.filter((s) => !s.done);
+  return <>{k.idNumber && <p>{k.guestName}, {k.idType} <span className="code">{k.idNumber}</span></p>}
+    {k.cardHeld && <p>{k.cardReturnedAt ? <span className="muted">Kartu dikembalikan {dateTime(k.cardReturnedAt, hotel.timezone)}</span> : <Badge tone="confirmed">Kartu {k.idType} dititipkan di hotel</Badge>}</p>}
+    <details><summary>Check-in {dateTime(k.at, hotel.timezone)}{k.by && ` oleh ${k.by}`}</summary>{k.steps.length > 0 && <ul className="sop-done">{k.steps.map((s, i) => <li key={i} className={s.done ? '' : 'muted'}>{s.done ? '✓' : '–'} {s.text}</li>)}</ul>}{skipped.length > 0 && <p className="muted">{skipped.length} langkah tidak dicentang.</p>}</details></>;
+}
 function IssueInvoice({ path, done }: { path: string; done: () => Promise<unknown> }) {
   const [open, setOpen] = useState(false);
   return <><button className="btn" onClick={() => setOpen(true)}>Terbitkan invoice</button>{open && <Dialog title="Terbitkan invoice?" onClose={() => setOpen(false)}>
@@ -90,7 +102,8 @@ function Dialogs({ open, close, act, r, folio, openPay }: {
   const d = hotel.currencyDecimals;
   const rr = 'room' in open ? `${base}/reservation-rooms/${open.room.id}` : '';
   switch (open.kind) {
-    case 'checkin': case 'room': return <RoomDialog rr={rr} room={open.room} checkIn={open.kind === 'checkin'} close={close} act={act} />;
+    case 'checkin': return <CheckInDialog rr={rr} room={open.room} r={r} close={close} act={act} />;
+    case 'room': return <RoomDialog rr={rr} room={open.room} close={close} act={act} />;
     case 'stay': {
       const inHouse = open.room.status === 'checked_in';
       return <Dialog title="Ubah tanggal menginap" onClose={close}><Form submit="Simpan" onSubmit={(v) => act('Tanggal menginap berubah', 'PUT', `${rr}/stay`, { arrival: inHouse ? open.room.arrival : v.text('arrival'), departure: v.text('departure'), allowOverbooking: v.checked('over') })}>
@@ -101,18 +114,22 @@ function Dialogs({ open, close, act, r, folio, openPay }: {
     }
     case 'noshow': return <Dialog title="Tamu tidak datang?" onClose={close}><Form danger submit="Tandai tidak datang" onSubmit={(v) => act('Ditandai tidak datang', 'POST', `${rr}/no-show`, { fee: v.number('fee') })}>
       <p>Kamarnya dilepas dan bisa dijual lagi.</p><Field label="Denda" hint="Kosongkan bila tidak ada" wide><MoneyInput name="fee" decimals={d} /></Field></Form></Dialog>;
-    case 'checkout': return <Dialog title="Check-out" onClose={close}><Form submit="Check-out" onSubmit={async (v) => {
+    case 'checkout': {
+      const holding = open.room.checkIn?.cardHeld && !open.room.checkIn.cardReturnedAt ? open.room.checkIn : undefined;
+      return <Dialog title="Check-out" onClose={close}><Form submit="Check-out" onSubmit={async (v) => {
       setDue(undefined);
-      try { await act('Tamu sudah check-out', 'POST', `${rr}/check-out`, { chargeUnusedNights: v.checked('unused'), allowOpenBalance: v.checked('open') }); } catch (e) {
+      try { await act('Tamu sudah check-out', 'POST', `${rr}/check-out`, { chargeUnusedNights: v.checked('unused'), allowOpenBalance: v.checked('open'), ...(holding && { cardReturned: v.text('card') === 'ya' }) }); } catch (e) {
         if (e instanceof ApiError && e.code === 'balance_not_zero') setDue(e.details.balance);
         throw e;
       }
     }}>
       <p>{r.guest.name}, {open.room.roomTypeName}{open.room.assignments.length > 0 && ` kamar ${open.room.assignments.at(-1)!.number}`}. Malam yang belum tertagih ditagihkan otomatis.</p>
       {open.room.departure > addDays(hotel.today, open.room.arrival === hotel.today ? 1 : 0) && <Check name="unused" label={`Tetap tagihkan sisa malam sampai ${dateShort(open.room.departure)}`} hint="Tamu pulang lebih awal. Tanpa centang, sisa malamnya tidak ditagih." />}
+      {holding && <Choice name="card" label={`Kartu ${holding.idType} atas nama ${holding.guestName} dititipkan`} options={[['ya', 'Sudah dikembalikan ke tamu'], ['tidak', 'Belum, kartunya masih di hotel']]} />}
       {override && <Check name="open" label="Izinkan walau tagihan belum lunas" />}
       {due !== undefined && <div className="due"><span>{due > 0 ? 'Kurang bayar' : 'Lebih bayar'} <b>{money(Math.abs(due))}</b></span><button type="button" className="btn" onClick={() => openPay(due)}>{due > 0 ? 'Terima pembayaran' : 'Kembalikan uang'}</button></div>}
     </Form></Dialog>;
+    }
     case 'pay': return <Dialog title="Terima pembayaran" onClose={close}><Form submit="Catat pembayaran" onSubmit={(v) => act('Pembayaran tercatat', 'POST', `${path}/payments`, { amount: v.number('amount'), method: v.text('method'), description: v.text('description'), isDeposit: v.checked('deposit') }, key.current)}>
       <Field label="Jumlah"><MoneyInput name="amount" decimals={d} defaultValue={open.amount ?? (Math.max(0, folio?.estimatedFinalBalance ?? 0) || null)} required /></Field>
       <Field label="Cara bayar"><Select name="method" options={methodText} /></Field><Field label="Keterangan" wide><input name="description" maxLength={500} /></Field><Check name="deposit" label="Ini deposit atau uang muka" /></Form></Dialog>;
@@ -147,23 +164,17 @@ function Dialogs({ open, close, act, r, folio, openPay }: {
   }
 }
 
-function RoomDialog({ rr, room, checkIn, close, act }: { rr: string; room: StayRoom; checkIn: boolean; close: () => void; act: (done: string, method: string, url: string, body?: object) => Promise<void> }) {
+function RoomDialog({ rr, room, close, act }: { rr: string; room: StayRoom; close: () => void; act: (done: string, method: string, url: string, body?: object) => Promise<void> }) {
   const { can } = useHotel();
   const state = useApi<FreeRoom[]>(`${rr}/assignable-rooms`);
   const current = room.assignments.at(-1);
   const [picked, setPicked] = useState<string | undefined>(current?.roomId);
-  const needClean = checkIn || room.status === 'checked_in';
-  return <Dialog title={checkIn ? 'Check-in' : current ? 'Pindah kamar' : 'Pilih kamar'} onClose={close}><Loaded state={state}>{(rooms) => {
+  return <Dialog title={current ? 'Pindah kamar' : 'Pilih kamar'} onClose={close}><Loaded state={state}>{(rooms) => {
     const choice = rooms.find((x) => x.id === picked);
-    const dirty = needClean && choice?.housekeepingStatus === 'dirty';
-    return <Form submit={checkIn ? 'Check-in' : 'Simpan'} disabled={!choice} onSubmit={(v) => (checkIn
-      ? act(`Tamu check-in di kamar ${choice!.number}`, 'POST', `${rr}/check-in`, { ...(picked !== current?.roomId && { roomId: picked }), allowDirty: v.checked('dirty') })
-      : act(`Kamar ${choice!.number} dipilih`, 'PUT', `${rr}/room`, { roomId: picked, allowDirty: v.checked('dirty'), allowOverbooking: v.checked('over') }))}
-      extra={!checkIn && room.status === 'confirmed' && current && <button type="button" className="btn" onClick={() => void act('Nomor kamar dilepas', 'PUT', `${rr}/room`, { roomId: null }).catch(() => {})}>Lepas nomor kamar</button>}>
-      {rooms.length ? <div className="room-pick" role="radiogroup" aria-label="Nomor kamar">{rooms.map((x) => <label key={x.id} className={x.id === picked ? 'on' : ''}><input type="radio" name="room" value={x.id} checked={x.id === picked} onChange={() => setPicked(x.id)} /><b>{x.number}</b><small>{x.sameType ? '' : `${x.roomTypeName}, `}{cleanText[x.housekeepingStatus]}</small></label>)}</div> : <Empty>Tidak ada kamar yang kosong untuk tanggal ini.</Empty>}
-      {choice && !choice.sameType && <Note>Tipe kamarnya berbeda dari yang dipesan. Harga tidak berubah.</Note>}
-      {dirty && <Check name="dirty" label="Tetap pakai walau kamarnya belum dibersihkan" />}
-      {!checkIn && can('reservations:override') && choice && !choice.sameType && <Check name="over" label="Tetap izinkan bila tipe kamar ini penuh" />}
+    return <Form submit="Simpan" disabled={!choice} onSubmit={(v) => act(`Kamar ${choice!.number} dipilih`, 'PUT', `${rr}/room`, { roomId: picked, allowDirty: v.checked('dirty'), allowOverbooking: v.checked('over') })}
+      extra={room.status === 'confirmed' && current && <button type="button" className="btn" onClick={() => void act('Nomor kamar dilepas', 'PUT', `${rr}/room`, { roomId: null }).catch(() => {})}>Lepas nomor kamar</button>}>
+      <RoomPicker rooms={rooms} picked={picked} pick={setPicked} needClean={room.status === 'checked_in'} />
+      {can('reservations:override') && choice && !choice.sameType && <Check name="over" label="Tetap izinkan bila tipe kamar ini penuh" />}
     </Form>;
   }}</Loaded></Dialog>;
 }

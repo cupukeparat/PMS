@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getSop } from '../check-in-sop.ts';
 import { audit, requirePermission, type Ctx, type Route } from '../context.ts';
 import { addDays, daysBetween, eachNight } from '../dates.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
@@ -121,7 +122,9 @@ export async function getReservation(ctx: Ctx, reservationId: string) {
        (select jsonb_agg(jsonb_build_object('date', n.date, 'price', n.price, 'roomTypeId', n.room_type_id, 'released', n.released) order by n.date)
         from reservation_nights n where n.reservation_room_id = rr.id) as nights,
        coalesce((select jsonb_agg(jsonb_build_object('roomId', o.room_id, 'number', rm.number, 'from', lower(o.period), 'to', upper(o.period)) order by lower(o.period))
-        from room_occupancies o join rooms rm on rm.id = o.room_id where o.reservation_room_id = rr.id), '[]') as assignments
+        from room_occupancies o join rooms rm on rm.id = o.room_id where o.reservation_room_id = rr.id), '[]') as assignments,
+       (select jsonb_build_object('guestName', k.guest_name, 'idType', k.id_type, 'idNumber', k.id_number, 'cardHeld', k.card_held, 'cardReturnedAt', k.card_returned_at,
+          'steps', k.steps, 'by', u.name, 'at', k.created_at) from check_in_records k left join users u on u.id = k.created_by where k.reservation_room_id = rr.id) as check_in
      from reservation_rooms rr join room_types t on t.id = rr.room_type_id join rate_plans p on p.id = rr.rate_plan_id
      where rr.reservation_id = $1 order by rr.arrival, rr.id`, [reservationId]);
   return { ...rest, guest: await ctx.tx.one('select * from guests where id = $1', [guestId]), rooms, balance: await getBalance(ctx, reservationId) };
@@ -178,6 +181,42 @@ async function postFee(ctx: Ctx, reservationId: string, amount: number, category
   if (amount) await postCharge(ctx, {
     reservationId, category, description: category === 'cancellation' ? 'Denda pembatalan' : 'Denda tidak datang (no-show)',
     price: amount, tax: null, includesTax: true, date: ctx.today });
+}
+
+const checkInInput = z.object({
+  roomId: id.optional().describe('Pilih kamar sekaligus'),
+  allowDirty: z.boolean().default(false).describe('Izinkan kamar yang belum dibersihkan'),
+  identity: z.object({ name: text(), idType: text(50), idNumber: text(100) })
+    .refine((v) => v.idType !== 'KTP' || /^\d{16}$/.test(v.idNumber.replace(/[\s.-]/g, '')), { path: ['idNumber'], message: 'Nomor KTP (NIK) harus 16 angka' })
+    .transform((v) => (v.idType === 'KTP' ? { ...v, idNumber: v.idNumber.replace(/\D/g, '') } : v)).optional().describe('Identitas tamu yang menempati kamar ini'),
+  cardHeld: z.boolean().optional().describe('true: kartu identitas dititipkan di hotel'),
+  stepsDone: z.array(text(50)).max(30).default([]).describe('id langkah SOP yang sudah dikerjakan'),
+});
+/** Periksa isian terhadap SOP hotel, lalu simpan catatannya. */
+async function recordCheckIn(ctx: Ctx, rr: Record<string, any>, body: z.output<typeof checkInInput>) {
+  const sop = getSop(ctx.property);
+  const { identity } = body;
+  if (!identity && (sop.identityRequired || body.cardHeld)) throw badRequest('identity_required', 'Isi nama, jenis, dan nomor identitas tamu');
+  if (sop.cardDeposit !== 'off' && body.cardHeld === undefined) throw badRequest('card_answer_required', 'Pilih apakah kartu identitas dititipkan');
+  if (sop.cardDeposit === 'required' && !body.cardHeld) throw badRequest('card_required', 'SOP hotel mewajibkan kartu identitas dititipkan');
+  const steps = sop.steps.map((s) => ({ text: s.text, required: s.required, done: body.stepsDone.includes(s.id) }));
+  const missed = steps.filter((s) => s.required && !s.done);
+  if (missed.length) throw badRequest('sop_incomplete', `Langkah wajib belum dicentang: ${missed.map((s) => s.text).join('; ')}`);
+  await ctx.tx.insert('check_in_records', {
+    reservationRoomId: rr.id, propertyId: ctx.propertyId, guestName: identity?.name, idType: identity?.idType, idNumber: identity?.idNumber,
+    cardHeld: body.cardHeld ?? false, steps: JSON.stringify(steps), createdBy: ctx.userId,
+  });
+  // Data tamu hanya diisi bila pemegang kartunya memang si pemesan.
+  if (identity) await ctx.tx.many(
+    `update guests g set id_type = $2, id_number = $3 from reservations r where r.id = $1 and g.id = r.guest_id and lower(trim(g.name)) = lower($4)`,
+    [rr.reservationId, identity.idType, identity.idNumber, identity.name]);
+}
+/** true bila ada kartu yang baru saja dikembalikan. */
+async function returnCard(ctx: Ctx, rr: Record<string, any>): Promise<boolean> {
+  const k = await ctx.tx.one(
+    `update check_in_records set card_returned_at = now(), card_returned_by = $2 where reservation_room_id = $1 and card_held and card_returned_at is null returning reservation_room_id`, [rr.id, ctx.userId]);
+  if (k) await audit(ctx, 'reservation.card_return', rr.reservationId, { reservationRoomId: rr.id });
+  return !!k;
 }
 
 const listSql = `
@@ -318,8 +357,8 @@ export function reservationRoutes(route: Route): void {
       return getReservation(ctx, rr.reservationId);
     } });
 
-  route({ method: 'POST', url: '/reservation-rooms/:reservationRoomId/check-in', tag, summary: 'Check-in', permission: 'reservations:write', params: rrParams,
-    body: z.object({ roomId: id.optional().describe('Pilih kamar sekaligus'), allowDirty }),
+  route({ method: 'POST', url: '/reservation-rooms/:reservationRoomId/check-in', tag, summary: 'Check-in sesuai SOP hotel', permission: 'reservations:write', params: rrParams,
+    body: checkInInput,
     handler: async (ctx, { params, body }) => {
       const rr = await lockRoomOf(ctx, params.reservationRoomId, ['confirmed']);
       if (rr.arrival > ctx.today) throw conflict('too_early', 'Tamu datang lebih awal; ubah dulu tanggal menginapnya');
@@ -328,8 +367,15 @@ export function reservationRoutes(route: Route): void {
       const room = await currentRoom(ctx, rr.id);
       if (!room) throw conflict('room_not_assigned', 'Pilih nomor kamar dulu');
       await assertRoomReady(ctx, room.roomId, rr.id, body.allowDirty);
+      await recordCheckIn(ctx, rr, body);
       await ctx.tx.many(`update reservation_rooms set status = 'checked_in', checked_in_at = now() where id = $1`, [rr.id]);
-      await audit(ctx, 'reservation.check_in', rr.reservationId, { reservationRoomId: rr.id, room: room.number });
+      await audit(ctx, 'reservation.check_in', rr.reservationId, { reservationRoomId: rr.id, room: room.number, cardHeld: body.cardHeld ?? false });
+      return getReservation(ctx, rr.reservationId);
+    } });
+  route({ method: 'POST', url: '/reservation-rooms/:reservationRoomId/card-return', tag, summary: 'Catat kartu identitas sudah dikembalikan; bisa juga setelah check-out', permission: 'reservations:write', params: rrParams,
+    handler: async (ctx, { params }) => {
+      const rr = await lockRoomOf(ctx, params.reservationRoomId, ['checked_in', 'checked_out']);
+      if (!(await returnCard(ctx, rr))) throw conflict('no_card_held', 'Tidak ada kartu yang sedang dititipkan');
       return getReservation(ctx, rr.reservationId);
     } });
   route({ method: 'POST', url: '/reservation-rooms/:reservationRoomId/check-out', tag, permission: 'reservations:write', params: rrParams,
@@ -337,10 +383,14 @@ export function reservationRoutes(route: Route): void {
     body: z.object({
       chargeUnusedNights: z.boolean().default(false).describe('Pulang lebih awal: tetap tagihkan sisa malam'),
       allowOpenBalance: z.boolean().default(false).describe('Izinkan tagihan belum lunas (pemilik atau manajer)'),
+      cardReturned: z.boolean().optional().describe('Wajib dijawab bila kartu identitas tamu masih dititipkan'),
     }),
     handler: async (ctx, { params, body }) => {
       if (body.allowOpenBalance) requirePermission(ctx, 'reservations:override');
       const rr = await lockRoomOf(ctx, params.reservationRoomId, ['checked_in']);
+      if (body.cardReturned) await returnCard(ctx, rr);
+      else if (body.cardReturned === undefined && await ctx.tx.one('select 1 as ok from check_in_records where reservation_room_id = $1 and card_held and card_returned_at is null', [rr.id]))
+        throw conflict('card_held', 'Kartu identitas tamu masih dititipkan. Kembalikan dulu, atau tandai belum dikembalikan');
       // Malam pertama selalu ditagih, juga bila tamu datang dan pulang di hari yang sama.
       const firstNightEnd = addDays(rr.arrival, 1);
       await postRoomNights(ctx, rr.id, body.chargeUnusedNights ? rr.departure : ctx.today > firstNightEnd ? ctx.today : firstNightEnd);
@@ -376,6 +426,8 @@ export function reservationRoutes(route: Route): void {
         inHouse: rows.filter((r) => r.status === 'checked_in' && r.departure > ctx.today),
         // Belum ada pemberitahuan otomatis, jadi pesanan situs dua hari terakhir ditampilkan ke staf di sini.
         newWebBookings: await ctx.tx.many(`${listSql} join web_bookings w on w.reservation_id = r.id where w.created_at > now() - interval '48 hours' order by w.created_at desc, rr.id limit 100`),
+        heldCards: await ctx.tx.many(`select x.*, k.guest_name as card_name, k.id_type from (${listSql}) x join check_in_records k on k.reservation_room_id = x.reservation_room_id
+          where k.card_held and k.card_returned_at is null order by x.departure, x.room_number`),
       };
     } });
   route({ method: 'GET', url: '/calendar', tag, summary: 'Kalender kamar: pemakaian per nomor kamar dan reservasi yang belum dapat kamar', permission: 'reservations:read', query: dateRange(120),
