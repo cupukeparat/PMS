@@ -21,7 +21,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--s1); }
 
 /* Kerangka: satu kartu besar di atas latar ombak */
 .side { background: var(--side); color: var(--ink); border-right: 1px solid var(--line); } .side-top { background: none; color: var(--ink); }
-[data-theme=dark] .logo { background: var(--cream); color: var(--plum); border-radius: 10px; padding: 5px 14px 5px 8px; }
+/* Logo versi gelap: tulisan dan garis rambut krem, menyatu dengan latar navy */
+[data-theme=dark] .logo img { content: url('../assets/logo-mark-dark.webp'); } [data-theme=dark] .gate-logo { content: url('../assets/logo-dark.webp'); }
 .side nav a { color: var(--ink); display: flex; align-items: center; gap: 11px; } .side nav a:hover { background: var(--field); color: var(--ink); } .side nav a[aria-current] { background: var(--pick); color: var(--on-pick); }
 .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hotel-pick.hotel-pick { background-color: var(--card); color: var(--ink); border-color: var(--edge); } .side-foot { color: var(--muted); flex-wrap: wrap; } .side-foot button { color: var(--ink); border-color: var(--edge); }
@@ -49,7 +50,7 @@ main.solo { background: var(--card); } .section .loading, .section .empty { padd
 .todo { margin-bottom: 14px; } .todo li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } .todo a { color: var(--ink); text-decoration: none; } .todo a:hover { text-decoration: underline; } .todo b { color: var(--muted); } .todo .on b { background: var(--red-bg); color: var(--red); border-radius: 6px; padding: 0 9px; } .panels .btn { width: 100%; }
 
 /* Halaman masuk */
-.gate { grid-template-columns: 1fr; grid-template-rows: 1fr; place-items: center; padding: 24px; background: url('../assets/waves.svg') center / cover; } [data-theme=dark] .gate { background-image: url('../assets/waves-dark.svg'); } .gate-art { display: none; } .gate-form { max-width: 480px; padding: 36px 40px 40px; background: var(--card); border-radius: 22px; box-shadow: 0 18px 60px #07182a59; } [data-theme=dark] .gate-logo { background: var(--cream); padding: 12px 18px; border-radius: 16px; box-sizing: content-box; } .gate-form h1 { font-size: 34px; }
+.gate { grid-template-columns: 1fr; grid-template-rows: 1fr; place-items: center; padding: 24px; background: url('../assets/waves.svg') center / cover; } [data-theme=dark] .gate { background-image: url('../assets/waves-dark.svg'); } .gate-art { display: none; } .gate-form { max-width: 480px; padding: 36px 40px 40px; background: var(--card); border-radius: 22px; box-shadow: 0 18px 60px #07182a59; } .gate-form h1 { font-size: 34px; }
 
 @media (min-width: 861px) {
   body:has(.shell) { background: #f3e3cb url('../assets/waves.svg') center / cover fixed; } [data-theme=dark] body:has(.shell) { background: #07182a url('../assets/waves-dark.svg') center / cover fixed; }
