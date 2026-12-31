@@ -2,13 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { api, useApi } from '../api.ts';
 import { dateTime, mealText, roleText } from '../format.ts';
 import { Badge, Check, CopyBox, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useToast, type Values } from '../ui.tsx';
+import { ListingTab } from './listing.tsx';
 import { useHotel, type HotelData, type RatePlan, type Room, type RoomType, type Tax } from './hotel.ts';
 
-const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['staf', 'Staf'], ['riwayat', 'Riwayat']];
+const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['situs-pesan', 'Situs pesan'], ['staf', 'Staf'], ['riwayat', 'Riwayat']];
 const Off = ({ active }: { active: boolean }) => (active ? null : <Badge tone="checked_out">Nonaktif</Badge>);
 
 export function SettingsPage({ tab }: { tab: string }) {
-  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, staf: () => <Staff />, riwayat: () => <Log /> };
+  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, 'situs-pesan': () => <ListingTab />, staf: () => <Staff />, riwayat: () => <Log /> };
   return <Page title="Pengaturan"><div className="tabs">{tabs.map(([k, t]) => <a key={k} href={`#/pengaturan${k && `/${k}`}`} aria-current={k === tab ? 'page' : undefined}>{t}</a>)}</div>{(body[tab] ?? body['']!)()}</Page>;
 }
 
@@ -55,9 +56,10 @@ function Types() {
     row={(t) => <><td><b>{t.name}</b> <Off active={t.active} /></td><td>{t.code}</td><td className="num">{t.roomCount}</td><td className="num">{t.baseOccupancy}</td><td className="num">{t.maxAdults}</td><td className="num">{t.maxChildren}</td></>}
     form={(t) => <><Field label="Nama"><input name="name" defaultValue={t?.name} maxLength={200} required /></Field>{code(t?.code)}
       <Field label="Dewasa termasuk harga dasar"><input name="baseOccupancy" type="number" min={1} max={50} defaultValue={t?.baseOccupancy ?? 2} required /></Field><Field label="Maksimal dewasa"><input name="maxAdults" type="number" min={1} max={50} defaultValue={t?.maxAdults ?? 2} required /></Field>
-      <Field label="Maksimal anak"><input name="maxChildren" type="number" min={0} max={50} defaultValue={t?.maxChildren ?? 0} required /></Field><Field label="Stok cadangan" hint="Jumlah kamar yang nanti tidak dijual ke OTA"><input name="channelBuffer" type="number" min={0} max={50} defaultValue={t?.channelBuffer ?? 0} required /></Field>
-      <Field label="Keterangan" wide><textarea name="description" rows={2} defaultValue={t?.description ?? ''} maxLength={5000} /></Field>{activeBox(t, 'Tipe yang nonaktif tidak dijual lagi')}</>}
-    save={(v, t) => ({ name: v.text('name'), code: v.text('code'), baseOccupancy: v.number('baseOccupancy'), maxAdults: v.number('maxAdults'), maxChildren: v.number('maxChildren'), channelBuffer: v.number('channelBuffer'), description: v.nullable('description'), ...(t && { active: v.checked('active') }) })} />;
+      <Field label="Maksimal anak"><input name="maxChildren" type="number" min={0} max={50} defaultValue={t?.maxChildren ?? 0} required /></Field><Field label="Stok cadangan" hint="Jumlah kamar yang tidak dijual di situs pesan dan OTA"><input name="channelBuffer" type="number" min={0} max={50} defaultValue={t?.channelBuffer ?? 0} required /></Field>
+      <Field label="Kasur" hint="Misalnya 1 kasur besar"><input name="beds" defaultValue={t?.beds ?? ''} maxLength={200} /></Field><Field label="Luas kamar (m²)"><input name="sizeM2" type="number" min={1} max={2000} defaultValue={t?.sizeM2 ?? ''} /></Field>
+      <Field label="Keterangan" hint="Kasur, luas, dan keterangan tampil di situs pesan. Foto dan fasilitasnya di menu Foto dan fasilitas" wide><textarea name="description" rows={2} defaultValue={t?.description ?? ''} maxLength={5000} /></Field>{activeBox(t, 'Tipe yang nonaktif tidak dijual lagi')}</>}
+    save={(v, t) => ({ name: v.text('name'), code: v.text('code'), baseOccupancy: v.number('baseOccupancy'), maxAdults: v.number('maxAdults'), maxChildren: v.number('maxChildren'), channelBuffer: v.number('channelBuffer'), beds: v.nullable('beds'), sizeM2: v.number('sizeM2') ?? null, description: v.nullable('description'), ...(t && { active: v.checked('active') }) })} />;
 }
 
 /** "101-105, 201" menjadi daftar nomor; awalan huruf dan nol di depan dipertahankan (A01-A03). */
@@ -146,7 +148,7 @@ const actions: Record<string, string> = {
   'room_type.create': 'Menambah tipe kamar', 'room_type.update': 'Mengubah tipe kamar', 'room.create': 'Menambah kamar', 'room.update': 'Mengubah kamar', 'room.block': 'Menutup kamar', 'room.unblock': 'Membuka kamar', 'room.housekeeping': 'Mengubah kebersihan kamar',
   'rate_plan.create': 'Menambah paket harga', 'rate_plan.update': 'Mengubah paket harga', 'rate.update': 'Mengubah harga per tanggal',
   'reservation.create': 'Membuat reservasi', 'reservation.update': 'Mengubah data reservasi', 'reservation.cancel': 'Membatalkan reservasi', 'reservation.no_show': 'Menandai tidak datang', 'reservation.change_stay': 'Mengubah tanggal menginap', 'reservation.assign_room': 'Memilih kamar', 'reservation.unassign_room': 'Melepas nomor kamar', 'reservation.check_in': 'Check-in', 'reservation.check_out': 'Check-out',
-  'folio.charge': 'Menambah biaya', 'folio.payment': 'Mencatat pembayaran', 'folio.refund': 'Mengembalikan uang', 'folio.void': 'Membatalkan baris tagihan', 'invoice.issue': 'Menerbitkan invoice', 'invoice.void': 'Membatalkan invoice', night_audit: 'Menutup hari',
+  'folio.charge': 'Menambah biaya', 'folio.payment': 'Mencatat pembayaran', 'folio.refund': 'Mengembalikan uang', 'folio.void': 'Membatalkan baris tagihan', 'listing.update': 'Mengubah profil situs pesan', 'facilities.update': 'Mengubah fasilitas', 'listing.photo_add': 'Menambah foto', 'listing.photo_remove': 'Menghapus foto', 'invoice.issue': 'Menerbitkan invoice', 'invoice.void': 'Membatalkan invoice', night_audit: 'Menutup hari',
 };
 interface LogRow { id: number; action: string; entityId: string | null; createdAt: string; userName: string | null; details: Record<string, unknown> }
 function Log() {
@@ -154,7 +156,7 @@ function Log() {
   const [pages, setPages] = useState<number[]>([]);
   const state = useApi<LogRow[]>(`${base}/audit-log`, { beforeId: pages.at(-1), limit: 50 });
   const detail = ({ details: d }: LogRow) => [d.code ?? d.number ?? d.room ?? d.name ?? d.email, typeof d.amount === 'number' && money(d.amount), d.reason].filter(Boolean).join(', ');
-  return <Section title="Riwayat perubahan"><Loaded state={state}>{(rows) => <>{rows.length ? <div className="scroll"><table><thead><tr><th>Waktu</th><th>Oleh</th><th>Tindakan</th><th>Rincian</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{dateTime(r.createdAt, hotel.timezone)}</td><td>{r.userName ?? '-'}</td>
+  return <Section title="Riwayat perubahan"><Loaded state={state}>{(rows) => <>{rows.length ? <div className="scroll"><table><thead><tr><th>Waktu</th><th>Oleh</th><th>Tindakan</th><th>Rincian</th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{dateTime(r.createdAt, hotel.timezone)}</td><td>{r.userName ?? (/^reservation\.(create|cancel)$/.test(r.action) ? 'Tamu (situs pesan)' : '-')}</td>
     <td>{/^(reservation|folio\.(charge|payment|refund|void)|invoice)/.test(r.action) && r.entityId ? <a href={`#/reservasi/${r.entityId}`}>{actions[r.action] ?? r.action}</a> : actions[r.action] ?? r.action}</td><td>{detail(r)}</td></tr>)}</tbody></table></div> : <Empty>Tidak ada catatan lagi.</Empty>}
     <div className="pager"><button className="btn" disabled={!pages.length} onClick={() => setPages(pages.slice(0, -1))}>Lebih baru</button><button className="btn" disabled={rows.length < 50} onClick={() => setPages([...pages, rows.at(-1)!.id])}>Lebih lama</button></div></>}</Loaded></Section>;
 }

@@ -8,6 +8,7 @@ import { CalendarPage } from './calendar.tsx';
 import { Hotel, makeHotel, type HotelData } from './hotel.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { NewReservation } from './new-reservation.tsx';
+import { PhotosPage } from './photos.tsx';
 import { RatesPage } from './rates.tsx';
 import { InvoicePage, ReservationPage } from './reservation.tsx';
 import { Reservations } from './reservations.tsx';
@@ -34,7 +35,7 @@ function ThemeButton() {
   const { theme, toggle } = useTheme();
   return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
 }
-const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', kamar: 'room', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
+const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
 function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
   const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
   return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
@@ -70,6 +71,7 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
     { path: 'reservasi', label: 'Reservasi', show: desk, view: () => (path[1] === 'baru' ? <NewReservation key={String(query)} query={query} /> : path[1] ? <ReservationPage key={path[1]} id={path[1]} /> : <Reservations />) },
     { path: 'harga', label: 'Harga dan stok', show: desk, view: () => <RatesPage /> },
     { path: 'kamar', label: 'Kamar', show: true, view: () => <RoomsPage /> },
+    { path: 'foto-fasilitas', label: 'Foto dan fasilitas', show: manage, view: () => <PhotosPage tab={path[1] ?? ''} /> },
     { path: 'pengaturan', label: 'Pengaturan', show: manage, view: () => <SettingsPage tab={path[1] ?? ''} /> },
     { path: 'akun', label: 'Akun saya', show: true, view: () => <Account me={me} /> },
   ];

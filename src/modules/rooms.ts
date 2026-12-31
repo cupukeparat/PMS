@@ -9,6 +9,7 @@ const roomType = z.object({
   code, name: text(), description: text(5000).nullish(),
   baseOccupancy: count(1).optional().describe('Jumlah dewasa yang sudah termasuk harga dasar'),
   maxAdults: count(1).optional(), maxChildren: count(0).optional(),
+  beds: text().nullish().describe('Contoh: 1 kasur besar'), sizeM2: z.number().int().min(1).max(2000).nullish(),
   channelBuffer: count(0).optional().describe('Stok cadangan yang tidak dijual ke OTA atau situs lain'),
 });
 const room = z.object({ roomTypeId: id, number: text(20), floor: text(20).nullish() });

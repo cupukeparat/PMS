@@ -1,6 +1,6 @@
 # PMS Hotel
 
-PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping, beserta tampilan webnya di `web/`. Koneksi Channex, biaya operasional, review, dan API untuk situs penjualan belum ada.
+PMS hotel multi-tenant (SaaS). Isi saat ini adalah **tahap 1, PMS inti**: hotel dan staf, kamar, harga, reservasi, tagihan tamu, invoice, dan housekeeping, beserta tampilan webnya di `web/`, ditambah API publik untuk situs pesan kamar ([bobo](https://github.com/cupukeparat/bobo)). Koneksi Channex, biaya operasional, dan review belum ada.
 
 Teknologi: TypeScript di Node.js 22 (dijalankan langsung, tanpa build), Fastify, PostgreSQL 16.
 
@@ -87,6 +87,9 @@ npm run typecheck
 - `src/modules/`: satu berkas per bagian. Integrasi Channex akan masuk sebagai submodul `src/modules/channex/`.
 - `src/permissions.ts`: izin tiap peran, dipakai bersama oleh API dan tampilan web.
 - `src/modules/platform.ts`: rute pengelola SaaS. Hanya membaca nama pelanggan, hotel, dan angka pemakaian; data tamu dan tagihan tidak dibuka. Harga layanan disimpan di `platform_pricing` dan dihitung oleh `src/pricing.ts`; hasilnya masih perkiraan, belum menjadi tagihan resmi.
+- `src/modules/listing.ts`: profil, foto, dan fasilitas untuk situs pesan, diisi pemilik atau manajer. Foto tersimpan di database, paling banyak 25 MB per hotel (`photoLimits`).
+- `src/facilities.ts`: daftar fasilitas yang bisa dicentang. Menambah pilihan cukup di sini; situs pesan memakai nama yang dikirim API.
+- `src/modules/public.ts`: API tanpa login untuk calon tamu (`/v1/public`). Hanya hotel yang ditayangkan yang terlihat. Harga dan stok memakai fungsi yang sama dengan reservasi staf; stok cadangan tidak dijual di sini.
 - `src/context.ts`: login dan konteks hotel untuk setiap rute.
 
 ## Batasan yang diketahui
@@ -94,5 +97,8 @@ npm run typecheck
 - Undangan belum dikirim lewat email; tautannya disalin dan diteruskan sendiri oleh pengundang.
 - Lupa password belum ada. Untuk pengelola SaaS, pakai `create-admin.ts --reset-password`.
 - Tutup hari (`POST /night-audit`) dijalankan staf, belum otomatis. Check-out tetap menagihkan malam yang belum tertagih.
+- Pesanan dari situs belum dikirim lewat email atau WhatsApp; staf melihatnya di halaman Hari ini.
+- Pencarian di situs memeriksa hotel satu per satu. Cukup untuk puluhan hotel; di atas itu perlu disaring di database dulu.
+- Foto disimpan di database (paling banyak 30 per hotel), jadi ikut tersalin saat backup.
 - Pembayaran hanya dicatat; belum terhubung ke payment gateway.
 - Pembatasan percobaan login disimpan di memori, jadi berlaku per proses server.

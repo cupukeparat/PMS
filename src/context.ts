@@ -13,7 +13,7 @@ export interface Property {
   currencyDecimals: number; pricesIncludeTax: boolean; [k: string]: unknown;
 }
 /** Konteks satu permintaan yang sudah terbukti berhak atas satu hotel. */
-export interface Ctx { tx: Tx; userId: string; role: Role; property: Property; propertyId: string; today: string }
+export interface Ctx { tx: Tx; userId: string | null; role: Role | 'guest'; property: Property; propertyId: string; today: string }
 
 export function requirePermission(ctx: Ctx, p: Permission): void {
   if (!can(ctx.role, p)) throw forbidden();
@@ -46,6 +46,8 @@ interface RouteDef<P, Q, B> {
   params?: P; query?: Q; body?: B;
   /** true: header Idempotency-Key diterima, permintaan ulang mengembalikan hasil pertama. */
   idempotent?: boolean;
+  /** Batas ukuran isi permintaan dalam byte; bawaan 1 MB. */
+  bodyLimit?: number;
   handler: (ctx: Ctx, input: { params: Out<P>; query: Out<Q>; body: Out<B> }) => Promise<unknown>;
 }
 
@@ -56,6 +58,7 @@ export function tenantRoutes(app: FastifyInstance, deps: Deps) {
   ): void {
     app.route({
       method: def.method,
+      ...(def.bodyLimit && { bodyLimit: def.bodyLimit }),
       url: `/v1/properties/:propertyId${def.url}`,
       schema: {
         tags: [def.tag],
