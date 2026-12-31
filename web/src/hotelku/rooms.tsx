@@ -4,7 +4,7 @@ import { addDays, cleanText, dateShort } from '../format.ts';
 import { Badge, Dialog, Empty, Field, Form, Loaded, Note, Page, Section, useAction, useToast } from '../ui.tsx';
 import { useHotel } from './hotel.ts';
 
-interface HkRoom { id: string; number: string; floor: string | null; roomTypeName: string; housekeepingStatus: string; blocked: boolean; occupied: boolean; departingToday: boolean; arrivingToday: boolean }
+export interface HkRoom { id: string; number: string; floor: string | null; roomTypeName: string; housekeepingStatus: string; blocked: boolean; occupied: boolean; departingToday: boolean; arrivingToday: boolean }
 interface Block { id: string; roomId: string; roomNumber: string; from: string; to: string; reason: string }
 const use = (r: HkRoom) => (r.blocked ? 'Ditutup' : r.occupied ? (r.departingToday ? 'Terisi, pulang hari ini' : 'Terisi') : 'Kosong') + (r.arrivingToday ? ', ada tamu datang' : '');
 const filters: [string, (r: HkRoom) => boolean][] = [['Semua', () => true], ['Perlu dibersihkan', (r) => r.housekeepingStatus === 'dirty'], ['Ditunggu tamu', (r) => r.arrivingToday], ['Pulang hari ini', (r) => r.departingToday], ['Kosong', (r) => !r.occupied && !r.blocked]];

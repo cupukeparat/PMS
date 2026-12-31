@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, useApi } from '../api.ts';
 import { dateLong, dayMonth, number, stay, statusText } from '../format.ts';
 import { Badge, Dialog, Form, go, Loaded, Note, Page, Section } from '../ui.tsx';
+import { Dashboard, greeting } from './dashboard.tsx';
 import { useHotel, type RatePlan, type RoomType, type StayRow, type Tax } from './hotel.ts';
 
 interface Today { date: string; rooms: { total: number; sold: number; blocked: number }; arrivals: StayRow[]; lateArrivals: StayRow[]; departures: StayRow[]; overdueDepartures: StayRow[]; inHouse: StayRow[] }
@@ -33,14 +34,11 @@ export function TodayPage() {
   const { base, can, hotel } = useHotel();
   const state = useApi<Today>(`${base}/today`);
   const [audit, setAudit] = useState<false | 'ask' | { postedNights: number; lateArrivals: unknown[] }>(false);
-  return <Page title="Hari ini" sub={dateLong(state.data?.date ?? hotel.today)} actions={<>
+  return <Page title={`${greeting(hotel.timezone)}, ${hotel.name}`} sub={dateLong(state.data?.date ?? hotel.today)} actions={<>
     {can('folio:write') && <button className="btn" onClick={() => setAudit('ask')}>Tutup hari</button>}
     {can('reservations:write') && <a className="btn primary" href="#/reservasi/baru">Reservasi baru</a>}</>}>
     {can('property:write') && <Setup />}
     <Loaded state={state}>{(t) => {
-      const free = t.rooms.total - t.rooms.sold - t.rooms.blocked;
-      const pct = t.rooms.total ? Math.round((t.rooms.sold / t.rooms.total) * 100) : 0;
-      const part = (n: number) => ({ width: `${t.rooms.total ? (Math.max(0, n) / t.rooms.total) * 100 : 0}%` });
       const lists = [
         { title: 'Terlambat pulang', rows: t.overdueDepartures, warn: 'Tanggal pulangnya sudah lewat. Perpanjang atau check-out.' },
         { title: 'Belum datang dari hari sebelumnya', rows: t.lateArrivals, warn: 'Check-in bila tamunya datang, atau tandai tidak datang supaya kamarnya bisa dijual lagi.' },
@@ -49,10 +47,8 @@ export function TodayPage() {
         { title: 'Masih menginap', rows: t.inHouse, empty: 'Belum ada tamu yang menginap melewati malam ini.' },
       ];
       return <>
-        <div className="hero">
-          <div className="hero-main"><strong>{pct}%</strong><span>kamar terjual malam ini</span></div>
-          <div className="meter"><div><i className="sold" style={part(t.rooms.sold)} /><i className="blocked" style={part(t.rooms.blocked)} /></div>
-            <p><b>{number(t.rooms.sold)}</b> terjual <b>{number(free)}</b> {free < 0 ? 'kurang (overbooking)' : 'kosong'} <b>{number(t.rooms.blocked)}</b> ditutup <b>{number(t.rooms.total)}</b> total</p></div>
+        <div className="dashboard">
+          <Dashboard t={t} />
         </div>
         {lists.map((l) => (l.rows.length || l.empty) && <Section key={l.title} title={l.title} count={l.rows.length}>
           {l.warn && <Note tone="warn">{l.warn}</Note>}{l.rows.length ? <StayTable rows={l.rows} /> : <p className="empty">{l.empty}</p>}</Section>)}
