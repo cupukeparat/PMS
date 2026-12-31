@@ -16,7 +16,7 @@ export function greeting(timeZone: string): string {
   return hour >= 4 && hour < 11 ? 'Selamat pagi' : hour >= 11 && hour < 15 ? 'Selamat siang' : hour >= 15 && hour < 19 ? 'Selamat sore' : 'Selamat malam';
 }
 
-const Stat = ({ icon, tone, label, value, sub }: { icon: IconName; tone: string; label: string; value: ReactNode; sub: ReactNode }) =>
+export const Stat = ({ icon, tone, label, value, sub }: { icon: IconName; tone: string; label: string; value: ReactNode; sub: ReactNode }) =>
   <div className="stat"><span className={`stat-icon ${tone}`}><Icon name={icon} /></span><div><span>{label}</span><strong>{value}</strong><small>{sub}</small></div></div>;
 
 /** Lingkaran bersegmen; jeda tipis antarsegmen supaya warna tidak menyatu. */
