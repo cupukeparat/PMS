@@ -27,10 +27,11 @@ export function CheckInDialog({ rr, room, r, close, act }: { rr: string; room: S
     const need = s.identityRequired || s.cardDeposit === 'required';
     return <Form submit="Check-in" disabled={!choice} onSubmit={(v) => {
       const idNumber = v.text('idNumber');
-      const card = v.text('card');
+      const card = v.text('card'), phone = v.text('phone');
       return act(`Tamu check-in di kamar ${choice!.number}`, 'POST', `${rr}/check-in`, {
         ...(picked !== current?.roomId && { roomId: picked }), allowDirty: v.checked('dirty'), stepsDone: v.all('step'),
         ...(idNumber && { identity: { name: v.text('name'), idType: type, idNumber } }),
+        ...(phone && phone !== r.guest.phone && { phone }),
         ...(s.cardDeposit !== 'off' && { cardHeld: s.cardDeposit === 'required' ? v.checked('card') : card === 'ya' }),
       });
     }}>
@@ -39,6 +40,8 @@ export function CheckInDialog({ rr, room, r, close, act }: { rr: string; room: S
       <Field label="Jenis kartu"><Select options={[...new Set([...idTypes, type])].map((t) => [t, t])} value={type} onChange={(e) => setType(e.target.value)} /></Field>
       <Field label="Nomor identitas" hint={type === 'KTP' ? '16 angka NIK' : undefined}><input key={type} name="idNumber" defaultValue={type === g?.idType ? g.idNumber ?? '' : ''} maxLength={100} autoComplete="off" required={need}
         {...(type === 'KTP' && { inputMode: 'numeric' as const, pattern: '(\\D*\\d){16}\\D*', title: 'Nomor KTP harus 16 angka' })} /></Field>
+      <Field label="Nomor HP / WhatsApp" hint={r.guest.phone ? 'Dari reservasi. Cek ke tamu, perbaiki bila salah' : 'Belum ada di reservasi. Tanyakan ke tamu'} wide>
+        <input name="phone" type="tel" defaultValue={r.guest.phone ?? ''} maxLength={50} autoComplete="off" required={s.phoneRequired} /></Field>
       {s.cardDeposit === 'ask' && <Choice name="card" label="Kartu dititipkan di hotel?" options={[['ya', 'Ya, simpan kartunya'], ['tidak', 'Tidak, kartu dikembalikan ke tamu']]} />}
       {s.cardDeposit === 'required' && <label className="check"><input type="checkbox" name="card" required /><span>Kartu sudah dititipkan dan disimpan</span></label>}
       <h3 className="sop-head">2. Nomor kamar</h3>
@@ -62,10 +65,11 @@ function SopForm({ sop, path }: { sop: CheckInSop; path: string }) {
   const set = (i: number, change: object) => setSteps(steps.map((s, j) => (j === i ? { ...s, ...change } : s)));
   const up = (i: number) => setSteps(steps.map((s, j) => (j === i - 1 ? steps[i]! : j === i ? steps[i - 1]! : s)));
   return <Form submit="Simpan SOP" onSubmit={async (v) => {
-    await api('PUT', path, { identityRequired: v.checked('identity'), cardDeposit: v.text('deposit'), steps });
+    await api('PUT', path, { identityRequired: v.checked('identity'), phoneRequired: v.checked('phone'), cardDeposit: v.text('deposit'), steps });
     toast('SOP tersimpan');
   }}>
     <Check name="identity" label="Nomor identitas wajib dicatat" defaultChecked={sop.identityRequired} />
+    <Check name="phone" label="Nomor HP tamu wajib ada" defaultChecked={sop.phoneRequired} />
     <Field label="Titip kartu identitas" hint="Kartu yang dititipkan ditanyakan lagi saat check-out" wide><Select name="deposit" options={deposits} defaultValue={sop.cardDeposit} /></Field>
     <fieldset className="field wide"><legend>Langkah yang dicentang resepsionis</legend>
       <ol className="sop-edit">{steps.map((s, i) => <li key={s.id}>

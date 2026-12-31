@@ -17,6 +17,7 @@ const arrive = async (i = 0) => {
   return { id: r.id as string, rr: `/reservation-rooms/${r.rooms[0].id}` };
 };
 const identity = { name: 'budi', idType: 'KTP', idNumber: '3171 2345 6789 0001' };
+const phone = '0812-3456-7890';
 const required = async () => (await w.ok(rec, 'GET', `${h.base}/check-in-sop`)).steps.filter((s: any) => s.required).map((s: any) => s.id);
 
 test('SOP bawaan: identitas, jawaban titip kartu, dan langkah wajib harus lengkap', async () => {
@@ -24,12 +25,15 @@ test('SOP bawaan: identitas, jawaban titip kartu, dan langkah wajib harus lengka
   const stepsDone = await required();
   assert.ok(stepsDone.length);
   await fails(`${rr}/check-in`, { stepsDone, cardHeld: false }, 'identity_required');
-  await fails(`${rr}/check-in`, { stepsDone, identity }, 'card_answer_required');
-  await fails(`${rr}/check-in`, { identity, cardHeld: true }, 'sop_incomplete');
+  await fails(`${rr}/check-in`, { stepsDone, identity, phone }, 'card_answer_required');
+  await fails(`${rr}/check-in`, { identity, phone, cardHeld: true }, 'sop_incomplete');
+  await fails(`${rr}/check-in`, { stepsDone, identity, cardHeld: true }, 'phone_required');
+  assert.equal((await w.call(rec, 'POST', `${h.base}${rr}/check-in`, { stepsDone, cardHeld: true, identity, phone: 'tidak ada' })).status, 400);
   assert.equal((await w.call(rec, 'POST', `${h.base}${rr}/check-in`, { stepsDone, cardHeld: true, identity: { ...identity, idNumber: '123' } })).status, 400);
   assert.equal((await w.ok(rec, 'GET', `${h.base}/reservations/${id}`)).rooms[0].status, 'confirmed');
 
-  const r = await post(`${rr}/check-in`, { stepsDone, cardHeld: true, identity });
+  const r = await post(`${rr}/check-in`, { stepsDone, cardHeld: true, identity, phone });
+  assert.equal(r.guest.phone, phone);
   assert.deepEqual([r.rooms[0].checkIn.idNumber, r.rooms[0].checkIn.cardHeld, r.guest.idNumber], ['3171234567890001', true, '3171234567890001']);
   assert.equal(r.rooms[0].checkIn.steps.filter((s: any) => s.done).length, stepsDone.length);
   assert.equal((await w.ok(rec, 'GET', `${h.base}/today`)).heldCards[0].idType, 'KTP');
@@ -44,7 +48,7 @@ test('kartu titipan ditanyakan saat check-out dan bisa dikembalikan sesudahnya',
   const stepsDone = await required();
   const a = await arrive(0), b = await arrive(1);
   for (const x of [a, b]) {
-    await post(`${x.rr}/check-in`, { stepsDone, cardHeld: true, identity });
+    await post(`${x.rr}/check-in`, { stepsDone, cardHeld: true, identity, phone });
     await post(`/reservations/${x.id}/payments`, { amount: 605_000, method: 'cash' });
     await fails(`${x.rr}/check-out`, {}, 'card_held');
   }
@@ -57,8 +61,19 @@ test('kartu titipan ditanyakan saat check-out dan bisa dikembalikan sesudahnya',
   assert.deepEqual(await held(), []);
 });
 
+test('nomor HP dari reservasi cukup; SOP lama tanpa pilihan ini tetap mewajibkannya, dan Owner bisa mematikannya', async () => {
+  await w.ok(h.token, 'PUT', `${h.base}/check-in-sop`, { identityRequired: false, cardDeposit: 'off', steps: [] });
+  await w.admin.query(`update properties set check_in_sop = check_in_sop - 'phoneRequired' where id = $1`, [h.id]);
+  const a = await arrive(0), b = await arrive(1);
+  await fails(`${a.rr}/check-in`, {}, 'phone_required');
+  await w.ok(rec, 'PATCH', `${h.base}/reservations/${a.id}`, { guest: { phone: '021 5550123' } });
+  assert.equal((await post(`${a.rr}/check-in`)).guest.phone, '021 5550123');
+  await w.ok(h.token, 'PUT', `${h.base}/check-in-sop`, { identityRequired: false, phoneRequired: false, cardDeposit: 'off', steps: [] });
+  assert.equal((await post(`${b.rr}/check-in`)).guest.phone, null);
+});
+
 test('Owner mengubah SOP; resepsionis tidak bisa; data pemesan tidak tertimpa tamu lain', async () => {
-  const sop = { identityRequired: true, cardDeposit: 'required', steps: [{ id: 'x', text: 'Beri minuman selamat datang', required: false }] };
+  const sop = { identityRequired: true, phoneRequired: false, cardDeposit: 'required', steps: [{ id: 'x', text: 'Beri minuman selamat datang', required: false }] };
   assert.equal((await w.call(rec, 'PUT', `${h.base}/check-in-sop`, sop)).status, 403);
   await w.ok(h.token, 'PUT', `${h.base}/check-in-sop`, sop);
   const { rr } = await arrive();

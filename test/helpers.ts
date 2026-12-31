@@ -62,7 +62,7 @@ export async function createHotel(w: World, slug: string, roomCount = 2, default
   const plan = await w.ok(token, 'POST', `${base}/rate-plans`, { roomTypeId: type.id, code: 'RO', name: 'Tanpa sarapan', basePrice: 500_000, extraAdultPrice: 100_000 });
   const rooms = await w.ok(token, 'POST', `${base}/rooms`, { rooms: Array.from({ length: roomCount }, (_, i) => ({ roomTypeId: type.id, number: String(101 + i) })) });
   // Tes lain tidak menguji SOP check-in, jadi langkahnya dikosongkan.
-  if (!defaultSop) await w.ok(token, 'PUT', `${base}/check-in-sop`, { identityRequired: false, cardDeposit: 'off', steps: [] });
+  if (!defaultSop) await w.ok(token, 'PUT', `${base}/check-in-sop`, { identityRequired: false, phoneRequired: false, cardDeposit: 'off', steps: [] });
   return { token, orgId: organizationId, id, base, typeId: type.id, planId: plan.id, rooms };
 }
 export const booking = (h: Hotel, arrival: string, departure: string, room: object = {}, extra: object = {}) =>

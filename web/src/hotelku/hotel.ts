@@ -23,7 +23,7 @@ export interface CheckInRecord {
   guestName: string | null; idType: string | null; idNumber: string | null; cardHeld: boolean; cardReturnedAt: string | null;
   steps: { text: string; required: boolean; done: boolean }[]; by: string | null; at: string;
 }
-export interface CheckInSop { identityRequired: boolean; cardDeposit: 'off' | 'ask' | 'required'; steps: { id: string; text: string; required: boolean }[] }
+export interface CheckInSop { identityRequired: boolean; phoneRequired: boolean; cardDeposit: 'off' | 'ask' | 'required'; steps: { id: string; text: string; required: boolean }[] }
 export interface Guest { id: string; name: string; email: string | null; phone: string | null; nationality: string | null; idType: string | null; idNumber: string | null; notes: string | null }
 export interface Reservation { id: string; code: string; source: string; channelName: string | null; externalRef: string | null; notes: string | null; overbooked: boolean; createdAt: string; guest: Guest; rooms: StayRoom[]; balance: number }
 export interface Entry { id: string; kind: 'charge' | 'payment' | 'refund'; category: string; description: string; businessDate: string; netAmount: number; amount: number; voidedAt: string | null; voidReason: string | null; taxes: { name: string; amount: number }[] }
