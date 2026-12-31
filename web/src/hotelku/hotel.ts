@@ -6,7 +6,7 @@ export interface HotelData {
   id: string; name: string; role: Role; today: string; currency: string; currencyDecimals: number; pricesIncludeTax: boolean; timezone: string;
   address: string | null; city: string | null; phone: string | null; email: string | null; checkInTime: string; checkOutTime: string;
 }
-export interface RoomType { id: string; code: string; name: string; description: string | null; baseOccupancy: number; maxAdults: number; maxChildren: number; channelBuffer: number; active: boolean; roomCount: number }
+export interface RoomType { id: string; code: string; name: string; description: string | null; baseOccupancy: number; maxAdults: number; maxChildren: number; channelBuffer: number; beds: string | null; sizeM2: number | null; active: boolean; roomCount: number }
 export interface Room { id: string; roomTypeId: string; roomTypeName: string; number: string; floor: string | null; active: boolean }
 export interface RatePlan { id: string; roomTypeId: string; code: string; name: string; mealPlan: string; basePrice: number; extraAdultPrice: number; extraChildPrice: number; active: boolean }
 export interface Tax { id: string; name: string; rateBp: number; compound: boolean; appliesTo: string[]; position: number; active: boolean }

@@ -15,4 +15,5 @@ const permissions = {
   'rooms:block': ['owner', 'manager', 'receptionist'],
 } satisfies Record<string, Role[]>;
 export type Permission = keyof typeof permissions;
-export const can = (role: Role, p: Permission) => (permissions[p] as Role[]).includes(role);
+/** 'guest' = calon tamu di situs pesan: tidak punya izin staf apa pun. */
+export const can = (role: Role | 'guest', p: Permission) => (permissions[p] as string[]).includes(role);

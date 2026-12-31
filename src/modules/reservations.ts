@@ -18,7 +18,7 @@ const roomInput = z.object({
   nightlyPrice: money.optional().describe('Harga khusus per malam (pemilik atau manajer)'),
   roomId: id.optional().describe('Langsung pilih nomor kamar'),
 }).refine((v) => v.departure > v.arrival && daysBetween(v.arrival, v.departure) <= 365, 'Tanggal menginap tidak valid');
-const reservationInput = z.object({
+export const reservationInput = z.object({
   guestId: id.optional(), guest: guestFields.optional(),
   source: z.enum(['direct', 'walk_in', 'phone', 'website', 'ota']),
   channelName: text(100).optional(), externalRef: text(200).optional(), notes: text(5000).optional(),
@@ -63,7 +63,7 @@ async function assertRoomReady(ctx: Ctx, roomId: string, reservationRoomId: stri
   if (other) throw conflict('previous_guest_in_house', `Tamu sebelumnya di kamar ${r.number} belum check-out`);
 }
 
-async function createReservation(ctx: Ctx, input: z.output<typeof reservationInput>) {
+export async function createReservation(ctx: Ctx, input: z.output<typeof reservationInput>) {
   if (input.allowOverbooking || input.ignoreRestrictions || input.rooms.some((r) => r.nightlyPrice !== undefined))
     requirePermission(ctx, 'reservations:override');
   const plans = new Map((await getActivePlans(ctx.tx, [...new Set(input.rooms.map((r) => r.ratePlanId))])).map((p) => [p.id, p]));
@@ -112,7 +112,7 @@ const insertNights = (ctx: Ctx, reservationRoomId: string, nights: { date: strin
    select $1, $2, * from unnest($3::date[], $4::uuid[], $5::bigint[])`,
   [ctx.propertyId, reservationRoomId, nights.map((n) => n.date), nights.map((n) => n.roomTypeId), nights.map((n) => n.price)]);
 
-async function getReservation(ctx: Ctx, reservationId: string) {
+export async function getReservation(ctx: Ctx, reservationId: string) {
   const r = await ctx.tx.one('select * from reservations where id = $1', [reservationId]);
   if (!r) throw notFound('Reservasi');
   const { guestId, ...rest } = r;
@@ -165,6 +165,13 @@ async function releaseRoom(ctx: Ctx, rr: Record<string, any>, status: 'cancelled
   await ctx.tx.many('update reservation_nights set released = true where reservation_room_id = $1', [rr.id]);
   await ctx.tx.many('delete from room_occupancies where reservation_room_id = $1', [rr.id]);
   await ctx.tx.update('reservation_rooms', rr.id, { status });
+}
+/** Batalkan kamar yang belum check-in. Pemanggil sudah mengunci reservasi. */
+export async function cancelRooms(ctx: Ctx, reservationId: string, only: string[] | null) {
+  const rooms = await ctx.tx.many(`select * from reservation_rooms where reservation_id = $1 and status = 'confirmed' and ($2::uuid[] is null or id = any($2))`, [reservationId, only]);
+  if (!rooms.length || (only && rooms.length !== only.length)) throw conflict('invalid_status', 'Hanya kamar yang belum check-in yang bisa dibatalkan');
+  for (const rr of rooms) await releaseRoom(ctx, rr, 'cancelled');
+  return rooms;
 }
 const fee = money.default(0).describe('Denda, jumlah akhir tanpa tambahan pajak');
 async function postFee(ctx: Ctx, reservationId: string, amount: number, category: 'cancellation' | 'no_show') {
@@ -219,11 +226,7 @@ export function reservationRoutes(route: Route): void {
     body: z.object({ reason: text(500), fee, reservationRoomIds: z.array(id).min(1).optional() }),
     handler: async (ctx, { params, body }) => {
       const r = await lockReservation(ctx, params.reservationId);
-      const wanted = body.reservationRoomIds && new Set(body.reservationRoomIds);
-      const rooms = await ctx.tx.many(`select * from reservation_rooms where reservation_id = $1 and status = 'confirmed' and ($2::uuid[] is null or id = any($2))`,
-        [r.id, wanted ? [...wanted] : null]);
-      if (!rooms.length || (wanted && rooms.length !== wanted.size)) throw conflict('invalid_status', 'Hanya kamar yang belum check-in yang bisa dibatalkan');
-      for (const rr of rooms) await releaseRoom(ctx, rr, 'cancelled');
+      const rooms = await cancelRooms(ctx, r.id, body.reservationRoomIds ? [...new Set(body.reservationRoomIds)] : null);
       await postFee(ctx, r.id, body.fee, 'cancellation');
       await audit(ctx, 'reservation.cancel', r.id, { ...body, reservationRoomIds: rooms.map((x) => x.id) });
       return getReservation(ctx, r.id);
@@ -359,6 +362,8 @@ export function reservationRoutes(route: Route): void {
         departures: rows.filter((r) => r.status === 'checked_in' && r.departure === ctx.today),
         overdueDepartures: rows.filter((r) => r.status === 'checked_in' && r.departure < ctx.today),
         inHouse: rows.filter((r) => r.status === 'checked_in' && r.departure > ctx.today),
+        // Belum ada pemberitahuan otomatis, jadi pesanan situs dua hari terakhir ditampilkan ke staf di sini.
+        newWebBookings: await ctx.tx.many(`${listSql} join web_bookings w on w.reservation_id = r.id where w.created_at > now() - interval '48 hours' order by w.created_at desc, rr.id limit 100`),
       };
     } });
   route({ method: 'GET', url: '/calendar', tag, summary: 'Kalender kamar: pemakaian per nomor kamar dan reservasi yang belum dapat kamar', permission: 'reservations:read', query: dateRange(120),

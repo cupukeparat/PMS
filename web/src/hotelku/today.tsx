@@ -4,7 +4,7 @@ import { dateLong, dayMonth, number, stay, statusText } from '../format.ts';
 import { Badge, Dialog, Form, go, Loaded, Note, Page, Section } from '../ui.tsx';
 import { useHotel, type RatePlan, type RoomType, type StayRow, type Tax } from './hotel.ts';
 
-interface Today { date: string; rooms: { total: number; sold: number; blocked: number }; arrivals: StayRow[]; lateArrivals: StayRow[]; departures: StayRow[]; overdueDepartures: StayRow[]; inHouse: StayRow[] }
+interface Today { date: string; rooms: { total: number; sold: number; blocked: number }; arrivals: StayRow[]; lateArrivals: StayRow[]; departures: StayRow[]; overdueDepartures: StayRow[]; inHouse: StayRow[]; newWebBookings: StayRow[] }
 
 export function StayTable({ rows, showStatus }: { rows: StayRow[]; showStatus?: boolean }) {
   return <div className="scroll"><table><thead><tr><th>Tamu</th><th>Kamar</th><th>Menginap</th><th className="num">Orang</th>{showStatus && <th>Status</th>}<th>Kode</th></tr></thead>
@@ -54,6 +54,7 @@ export function TodayPage() {
           <div className="meter"><div><i className="sold" style={part(t.rooms.sold)} /><i className="blocked" style={part(t.rooms.blocked)} /></div>
             <p><b>{number(t.rooms.sold)}</b> terjual <b>{number(free)}</b> {free < 0 ? 'kurang (overbooking)' : 'kosong'} <b>{number(t.rooms.blocked)}</b> ditutup <b>{number(t.rooms.total)}</b> total</p></div>
         </div>
+        {t.newWebBookings.length > 0 && <Section title="Pesanan baru dari situs" count={t.newWebBookings.length}><p className="muted">Masuk dalam dua hari terakhir.</p><StayTable rows={t.newWebBookings} showStatus /></Section>}
         {lists.map((l) => (l.rows.length || l.empty) && <Section key={l.title} title={l.title} count={l.rows.length}>
           {l.warn && <Note tone="warn">{l.warn}</Note>}{l.rows.length ? <StayTable rows={l.rows} /> : <p className="empty">{l.empty}</p>}</Section>)}
       </>;
