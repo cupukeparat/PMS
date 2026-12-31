@@ -8,6 +8,8 @@ const permissions = {
   // Satpam: nama tamu yang datang dan pulang hari ini beserta nomor kamarnya.
   'gate:read': ['owner', 'manager', 'receptionist', 'security'],
   'property:write': ['owner', 'manager'],
+  // Pemegang akun Fonnte bisa membaca pesan terkirim, termasuk tautan undangan dan reset Owner. Jadi hanya Owner yang memilih akunnya.
+  'whatsapp:token': ['owner'],
   'members:write': ['owner', 'manager'],
   'audit:read': ['owner', 'manager'],
   'reports:read': ['owner', 'manager', 'finance'],

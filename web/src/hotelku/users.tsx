@@ -27,7 +27,7 @@ export function UsersTab() {
   const done = async (text: string) => { close(); toast(text); await Promise.all([state.reload(), invites.reload()]); };
   const patch = (m: Member, body: object) => api('PATCH', `${base}/members/${m.id}`, body);
   const number = (value?: string | null) => <Field label="Nomor WhatsApp" hint="Boleh dikosongkan. Contoh 0812 3456 7890"><input name="phone" type="tel" inputMode="tel" defaultValue={value ? phoneText(value) : ''} maxLength={30} /></Field>;
-  const viaWa = (hint?: string) => (ready ? <Check name="send" label="Kirim tautannya lewat WhatsApp" hint={hint} defaultChecked /> : <p className="fine">Supaya tautan bisa dikirim lewat WhatsApp, isi token di tab <a href="#/pengaturan/whatsapp">WhatsApp</a>. Tanpa itu tautannya disalin sendiri.</p>);
+  const viaWa = (hint?: string) => (ready ? <Check name="send" label="Kirim tautannya lewat WhatsApp" hint={hint} defaultChecked /> : <p className="fine">Supaya tautan bisa dikirim lewat WhatsApp, Owner perlu mengisi token di tab <a href="#/pengaturan/whatsapp">WhatsApp</a>. Tanpa itu tautannya disalin sendiri.</p>);
   return <>
     <Section title="Pengguna" count={state.data?.length} actions={<button className="btn primary" onClick={() => setOpen({ kind: 'invite' })}>Tambah pengguna</button>}>
       <Loaded state={state}>{(list) => <ul className="users">{list.map((m) => <li key={m.id} className={m.active ? undefined : 'off'}>

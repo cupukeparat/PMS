@@ -46,12 +46,12 @@ export function Gate({ title, intro, children }: { title: string; intro: ReactNo
     <div className="gate-form"><img className="gate-logo" src={logo} alt="bobo" /><h1>{title}</h1><p>{intro}</p>{children}</div>
   </div>;
 }
-export function Login({ name, intro }: { name: string; intro: string }) {
+export function Login({ name, intro, extra }: { name: string; intro: string; extra?: ReactNode }) {
   return <Gate title={`Masuk ke ${name}`} intro={intro}>
     <Form submit="Masuk" onSubmit={async (v) => setToken((await api('POST', '/auth/login', { email: v.text('email'), password: v.raw('password') })).token)}>
       <Field label="Email" wide><input name="email" type="email" autoComplete="username" required autoFocus /></Field>
       <Field label="Password" wide><input name="password" type="password" autoComplete="current-password" required /></Field>
-    </Form>
+    </Form>{extra}
   </Gate>;
 }
 export function Account({ me }: { me: Me }) {

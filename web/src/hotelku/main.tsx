@@ -42,6 +42,14 @@ function ResetPassword({ token }: { token: string }) {
       setToken(s.token);
     }}><Field label="Password baru" hint="Minimal 10 karakter" wide><input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required autoFocus /></Field></Form></Gate>;
 }
+function ForgotPassword() {
+  const [sent, setSent] = useState(false);
+  const back = <a href="#/">Kembali ke halaman masuk</a>;
+  if (sent) return <Gate title="Periksa WhatsApp Anda" intro="Bila email itu terdaftar dan nomor WhatsApp-nya sudah diisi, tautan untuk membuat password baru segera sampai. Tautan berlaku 1 jam."><Note>Tidak ada pesan setelah beberapa menit? Minta tautan reset ke Admin atau Owner hotel Anda.</Note><p>{back}</p></Gate>;
+  return <Gate title="Lupa password" intro="Tulis email akun Anda. Tautan untuk membuat password baru dikirim ke nomor WhatsApp yang terdaftar di hotel.">
+    <Form submit="Kirim ke WhatsApp" onSubmit={async (v) => { await api('POST', '/auth/forgot-password', { email: v.text('email') }); setSent(true); }}>
+      <Field label="Email" wide><input name="email" type="email" autoComplete="username" required autoFocus /></Field></Form><p>{back}</p></Gate>;
+}
 function ThemeButton() {
   const { theme, toggle } = useTheme();
   return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
@@ -99,7 +107,8 @@ function App() {
   const { path } = useRoute();
   if (path[0] === 'undangan' && path[1]) return <Invitation token={path[1]} />;
   if (path[0] === 'reset' && path[1]) return <ResetPassword token={path[1]} />;
-  return token ? <Home key={token} /> : <Login name="Hotelku" intro="Untuk pemilik dan staf hotel. Belum punya akun atau lupa password? Minta tautannya ke Owner atau Admin hotel Anda." />;
+  if (path[0] === 'lupa-password' && !token) return <ForgotPassword />;
+  return token ? <Home key={token} /> : <Login name="Hotelku" intro="Untuk pemilik dan staf hotel. Belum punya akun? Minta tautan undangan ke Owner atau Admin hotel Anda." extra={<p><a href="#/lupa-password">Lupa password?</a></p>} />;
 }
 function Home() {
   const state = useApi<Me>('/me');

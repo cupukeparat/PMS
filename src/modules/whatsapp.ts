@@ -32,7 +32,7 @@ export function whatsappRoutes(route: Route, deps: Deps): void {
         messages: await ctx.tx.many('select id, kind, recipient, phone, error, created_at from whatsapp_messages order by created_at desc limit 20'),
       };
     } });
-  route({ method: 'PUT', url: '/whatsapp/token', tag, summary: 'Simpan atau ganti token perangkat Fonnte; disimpan terenkripsi', permission: 'property:write',
+  route({ method: 'PUT', url: '/whatsapp/token', tag, summary: 'Simpan atau ganti token perangkat Fonnte; disimpan terenkripsi', permission: 'whatsapp:token',
     body: z.object({ token: z.string().trim().min(8).max(200).regex(/^[\x21-\x2b\x2d-\x7e]+$/, 'Token tidak boleh berisi spasi atau koma') }),
     handler: async (ctx, { body }) => {
       if (!deps.config.secretKey) throw new AppError(503, 'secret_key_missing', 'Server belum siap menyimpan token. Hubungi BoboHost');
@@ -43,7 +43,7 @@ export function whatsappRoutes(route: Route, deps: Deps): void {
       await audit(ctx, 'whatsapp.token', null);
       return { ok: true };
     } });
-  route({ method: 'DELETE', url: '/whatsapp/token', tag, summary: 'Hapus token; semua pengiriman WhatsApp berhenti', permission: 'property:write',
+  route({ method: 'DELETE', url: '/whatsapp/token', tag, summary: 'Hapus token; semua pengiriman WhatsApp berhenti', permission: 'whatsapp:token',
     handler: async (ctx) => {
       await ctx.tx.many('delete from whatsapp_settings');
       await audit(ctx, 'whatsapp.disconnect', null);
