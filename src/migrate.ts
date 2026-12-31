@@ -36,6 +36,7 @@ export async function migrate(adminUrl: string, appUrl: string): Promise<string[
     await client.query(`revoke all on schema_migrations from ${id}`);
     // Pengelola SaaS hanya bisa ditambah lewat src/create-admin.ts, tidak lewat API.
     await client.query(`revoke insert, update, delete on platform_admins from ${id}`);
+    await client.query(`revoke insert, delete on platform_pricing from ${id}`);
     // Catatan audit hanya boleh ditambah, tidak diubah atau dihapus.
     await client.query(`revoke update, delete on audit_log from ${id}`);
   } finally {
