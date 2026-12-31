@@ -14,7 +14,8 @@ export interface World {
   close: () => Promise<void>; adminUrl: string;
 }
 /** Database baru untuk tiap berkas tes; aplikasi memakai role biasa seperti di produksi. */
-export async function createWorld(name: string): Promise<World> {
+export const testConfig = { databaseUrl: '', allowSignup: true, sessionDays: 1, trustProxy: false, secretKey: Buffer.alloc(32, 7), hotelkuUrl: 'https://hotelku.contoh.test', fonnteUrl: 'http://127.0.0.1:9' };
+export async function createWorld(name: string, config = testConfig): Promise<World> {
   const root = new pg.Client({ connectionString: adminUrl });
   await root.connect();
   const dbName = `pms_test_${name}`;
@@ -31,7 +32,7 @@ export async function createWorld(name: string): Promise<World> {
   const db = new Db(dbUrl.href);
   await db.assertIsolated();
   const clock = { now: new Date('2027-03-01T03:00:00Z') }; // 10.00 WIB
-  const app = await buildApp({ db, now: () => clock.now, config: { databaseUrl: '', allowSignup: true, sessionDays: 1, trustProxy: false } }, { authRateLimit: false });
+  const app = await buildApp({ db, now: () => clock.now, noticeDelayMs: 30, config }, { authRateLimit: false });
   const admin = new pg.Pool({ connectionString: url.href });
   const call: World['call'] = async (token, method, path, body, headers = {}) => {
     const res = await app.inject({ method: method as 'GET', url: path, payload: body as object, headers: { ...headers, ...(token && { authorization: `Bearer ${token}` }) } });

@@ -23,7 +23,7 @@ async function overbookedDates(ctx: Ctx, roomTypeId: string, from: string, to: s
 
 export function roomRoutes(route: Route): void {
   const tag = 'Kamar';
-  route({ method: 'GET', url: '/room-types', tag, summary: 'Daftar tipe kamar', permission: 'property:read',
+  route({ method: 'GET', url: '/room-types', tag, summary: 'Daftar tipe kamar', permission: 'rooms:read',
     handler: (ctx) => ctx.tx.many(
       `select t.*, (select count(*)::int from rooms r where r.room_type_id = t.id and r.active) as room_count from room_types t order by t.name`) });
   route({ method: 'POST', url: '/room-types', tag, summary: 'Tambah tipe kamar', permission: 'property:write', body: roomType,
@@ -41,7 +41,7 @@ export function roomRoutes(route: Route): void {
       return t;
     } });
 
-  route({ method: 'GET', url: '/rooms', tag, summary: 'Daftar kamar', permission: 'property:read',
+  route({ method: 'GET', url: '/rooms', tag, summary: 'Daftar kamar', permission: 'rooms:read',
     handler: (ctx) => ctx.tx.many(
       'select r.*, t.name as room_type_name from rooms r join room_types t on t.id = r.room_type_id order by r.number') });
   route({ method: 'POST', url: '/rooms', tag, summary: 'Tambah kamar (bisa banyak sekaligus)', permission: 'property:write',
@@ -66,7 +66,7 @@ export function roomRoutes(route: Route): void {
     } });
 
   // ---------- Kamar rusak ----------
-  route({ method: 'GET', url: '/room-blocks', tag, summary: 'Daftar kamar rusak atau ditutup', permission: 'property:read', query: dateRange(750),
+  route({ method: 'GET', url: '/room-blocks', tag, summary: 'Daftar kamar rusak atau ditutup', permission: 'rooms:read', query: dateRange(750),
     handler: (ctx, { query }) => ctx.tx.many(
       `select o.id, o.room_id, r.number as room_number, lower(o.period) as "from", upper(o.period) as "to", o.block_reason as reason
        from room_occupancies o join rooms r on r.id = o.room_id

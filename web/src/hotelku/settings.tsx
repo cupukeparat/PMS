@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { api, useApi } from '../api.ts';
-import { dateTime, mealText, roleText } from '../format.ts';
-import { Badge, Check, CopyBox, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useToast, type Values } from '../ui.tsx';
+import { dateTime, mealText } from '../format.ts';
+import { Badge, Check, Dialog, Empty, Field, Form, Loaded, MoneyInput, Note, Page, Section, Select, useToast, type Values } from '../ui.tsx';
 import { ListingTab } from './listing.tsx';
+import { UsersTab } from './users.tsx';
+import { WhatsappTab } from './whatsapp.tsx';
 import { useHotel, type HotelData, type RatePlan, type Room, type RoomType, type Tax } from './hotel.ts';
 
-const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['situs-pesan', 'Situs pesan'], ['staf', 'Staf'], ['riwayat', 'Riwayat']];
+const tabs: [string, string][] = [['', 'Hotel'], ['tipe-kamar', 'Tipe kamar'], ['nomor-kamar', 'Nomor kamar'], ['paket-harga', 'Paket harga'], ['pajak', 'Pajak dan service'], ['situs-pesan', 'Situs pesan'], ['pengguna', 'Pengguna'], ['whatsapp', 'WhatsApp'], ['riwayat', 'Riwayat']];
 const Off = ({ active }: { active: boolean }) => (active ? null : <Badge tone="checked_out">Nonaktif</Badge>);
 
 export function SettingsPage({ tab }: { tab: string }) {
-  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, 'situs-pesan': () => <ListingTab />, staf: () => <Staff />, riwayat: () => <Log /> };
+  const body: Record<string, () => ReactNode> = { '': () => <HotelTab />, 'tipe-kamar': () => <Types />, 'nomor-kamar': () => <Rooms />, 'paket-harga': () => <Plans />, pajak: () => <Taxes />, 'situs-pesan': () => <ListingTab />, pengguna: () => <UsersTab />, whatsapp: () => <WhatsappTab />, riwayat: () => <Log /> };
   return <Page title="Pengaturan"><div className="tabs">{tabs.map(([k, t]) => <a key={k} href={`#/pengaturan${k && `/${k}`}`} aria-current={k === tab ? 'page' : undefined}>{t}</a>)}</div>{(body[tab] ?? body['']!)()}</Page>;
 }
 
@@ -123,28 +125,9 @@ function Taxes() {
     save={(v, t) => ({ name: v.text('name'), rateBp: Math.round(v.number('rate')! * 100), position: v.number('position'), compound: v.text('compound') === 'ya', appliesTo: [...(v.checked('room') ? ['room'] : []), ...(v.checked('extra') ? ['extra'] : [])], ...(t && { active: v.checked('active') }) })} />;
 }
 
-interface Member { id: string; userId: string; name: string; email: string; role: string }
-function Staff() {
-  const { base, hotel } = useHotel();
-  const toast = useToast();
-  const state = useApi<Member[]>(`${base}/members`);
-  const [open, setOpen] = useState<{ kind: 'invite' } | { kind: 'link'; email: string; token: string; expiresAt: string } | { kind: 'role' | 'remove'; m: Member }>();
-  const close = () => setOpen(undefined);
-  const owner = hotel.role === 'owner';
-  const editable = (m: Member) => owner || !['owner', 'manager'].includes(m.role);
-  const roles = (all: boolean) => Object.entries(roleText).filter(([r]) => (r === 'owner' ? owner && all : r === 'manager' ? owner : true));
-  return <Section title="Staf" count={state.data?.length} actions={<button className="btn primary" onClick={() => setOpen({ kind: 'invite' })}>Undang staf</button>}>
-    <Loaded state={state}>{(list) => <div className="scroll"><table><thead><tr><th>Nama</th><th>Email</th><th>Peran</th><th /></tr></thead><tbody>{list.map((m) => <tr key={m.id}><td><b>{m.name}</b></td><td>{m.email}</td><td>{roleText[m.role]}</td><td>{editable(m) && <span className="actions">{m.role !== 'owner' && <button className="link" onClick={() => setOpen({ kind: 'role', m })}>Ubah peran</button>}<button className="link" onClick={() => setOpen({ kind: 'remove', m })}>Cabut akses</button></span>}</td></tr>)}</tbody></table></div>}</Loaded>
-    <dl className="facts"><div><dt>Pemilik</dt><dd>Semua hotel dalam perusahaan</dd></div><div><dt>Manajer</dt><dd>Semua hal di hotel ini, kecuali mengatur pemilik dan manajer</dd></div><div><dt>Resepsionis</dt><dd>Reservasi, check-in dan check-out, pembayaran, tutup kamar rusak</dd></div><div><dt>Keuangan</dt><dd>Melihat reservasi, mengurus tagihan dan invoice</dd></div><div><dt>Housekeeping</dt><dd>Status kamar saja, tanpa data tamu</dd></div></dl>
-    {open?.kind === 'invite' && <Dialog title="Undang staf" onClose={close}><Form submit="Buat undangan" onSubmit={async (v) => { const i = await api('POST', `${base}/invitations`, { email: v.text('email'), role: v.text('role') }); setOpen({ kind: 'link', ...i }); }}><Field label="Email"><input name="email" type="email" required /></Field><Field label="Peran"><Select name="role" options={roles(true)} defaultValue="receptionist" /></Field></Form></Dialog>}
-    {open?.kind === 'link' && <Dialog title="Undangan siap dikirim" onClose={close}><p>Kirim tautan ini ke <b>{open.email}</b>. Berlaku sampai {dateTime(open.expiresAt)} dan hanya bisa dipakai sekali.</p><CopyBox text={`${location.origin}/#/undangan/${open.token}`} /><Note>Tautan tidak bisa ditampilkan lagi setelah kotak ini ditutup.</Note><div className="form-foot"><button className="btn primary" onClick={close}>Selesai</button></div></Dialog>}
-    {open?.kind === 'role' && <Dialog title={`Peran ${open.m.name}`} onClose={close}><Form submit="Simpan" onSubmit={async (v) => { await api('PATCH', `${base}/members/${open.m.id}`, { role: v.text('role') }); close(); toast('Peran berubah'); void state.reload(); }}><Field label="Peran" wide><Select name="role" options={roles(false)} defaultValue={open.m.role} /></Field></Form></Dialog>}
-    {open?.kind === 'remove' && <Dialog title={`Cabut akses ${open.m.name}?`} onClose={close}><Form danger submit="Cabut akses" onSubmit={async () => { await api('DELETE', `${base}/members/${open.m.id}`); close(); toast('Akses dicabut'); void state.reload(); }}><p>{open.m.role === 'owner' ? 'Pemilik ini langsung kehilangan akses ke semua hotel dalam perusahaan.' : 'Staf ini langsung tidak bisa membuka hotel ini.'}</p></Form></Dialog>}
-  </Section>;
-}
-
 const actions: Record<string, string> = {
-  'property.update': 'Mengubah data hotel', 'tax.create': 'Menambah pajak', 'tax.update': 'Mengubah pajak', 'member.invite': 'Mengundang staf', 'member.update': 'Mengubah peran staf', 'member.remove': 'Mencabut akses staf',
+  'property.update': 'Mengubah data hotel', 'tax.create': 'Menambah pajak', 'tax.update': 'Mengubah pajak', 'member.invite': 'Mengundang staf', 'member.update': 'Mengubah peran staf', 'member.remove': 'Menghapus akses staf', 'member.invite_cancel': 'Membatalkan undangan', 'member.enable': 'Mengaktifkan staf', 'member.disable': 'Menonaktifkan staf', 'member.phone': 'Mengubah nomor WhatsApp staf', 'member.password_reset': 'Membuat tautan reset password',
+  'whatsapp.token': 'Menyimpan token Fonnte', 'whatsapp.disconnect': 'Menghapus token Fonnte', 'whatsapp.update': 'Mengubah pemberitahuan WhatsApp', 'whatsapp.test': 'Mengirim pesan uji WhatsApp',
   'room_type.create': 'Menambah tipe kamar', 'room_type.update': 'Mengubah tipe kamar', 'room.create': 'Menambah kamar', 'room.update': 'Mengubah kamar', 'room.block': 'Menutup kamar', 'room.unblock': 'Membuka kamar', 'room.housekeeping': 'Mengubah kebersihan kamar', 'housekeeping.assign': 'Membagi tugas kebersihan', 'damage.report': 'Melaporkan kerusakan', 'damage.resolve': 'Menandai kerusakan selesai', 'damage.reopen': 'Membuka lagi laporan kerusakan',
   'rate_plan.create': 'Menambah paket harga', 'rate_plan.update': 'Mengubah paket harga', 'rate.update': 'Mengubah harga per tanggal',
   'reservation.create': 'Membuat reservasi', 'reservation.update': 'Mengubah data reservasi', 'reservation.cancel': 'Membatalkan reservasi', 'reservation.no_show': 'Menandai tidak datang', 'reservation.change_stay': 'Mengubah tanggal menginap', 'reservation.assign_room': 'Memilih kamar', 'reservation.unassign_room': 'Melepas nomor kamar', 'reservation.check_in': 'Check-in', 'reservation.check_out': 'Check-out',

@@ -7,7 +7,7 @@ import { AppError, forbidden, notFound, suspended } from './errors.ts';
 import { can, type Permission, type Role } from './permissions.ts';
 import { hashToken } from './security.ts';
 
-export interface Deps { db: Db; config: Config; now: () => Date }
+export interface Deps { db: Db; config: Config; now: () => Date; noticeDelayMs?: number }
 export interface Property {
   id: string; orgId: string; name: string; timezone: string; currency: string;
   currencyDecimals: number; pricesIncludeTax: boolean; [k: string]: unknown;
@@ -37,7 +37,7 @@ export async function authenticate(deps: Deps, req: FastifyRequest): Promise<{ u
 
 type Schema = z.ZodType;
 type Out<S> = S extends Schema ? z.output<S> : undefined;
-interface RouteDef<P, Q, B> {
+interface RouteDef<P, Q, B, R> {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   url: string; // relatif terhadap /v1/properties/:propertyId
   tag: string;
@@ -48,13 +48,15 @@ interface RouteDef<P, Q, B> {
   idempotent?: boolean;
   /** Batas ukuran isi permintaan dalam byte; bawaan 1 MB. */
   bodyLimit?: number;
-  handler: (ctx: Ctx, input: { params: Out<P>; query: Out<Q>; body: Out<B> }) => Promise<unknown>;
+  handler: (ctx: Ctx, input: { params: Out<P>; query: Out<Q>; body: Out<B> }) => Promise<R>;
+  /** Dijalankan setelah transaksi tersimpan, misalnya mengirim pesan. Hasilnya menjadi jawaban API. Tidak untuk rute idempotent. */
+  after?: (result: NoInfer<R>, propertyId: string) => Promise<unknown>;
 }
 
 /** Daftarkan rute milik hotel: cek login, keanggotaan, dan peran, lalu jalankan dalam satu transaksi ber-RLS. */
 export function tenantRoutes(app: FastifyInstance, deps: Deps) {
-  return function route<P extends z.ZodObject | undefined = undefined, Q extends Schema | undefined = undefined, B extends Schema | undefined = undefined>(
-    def: RouteDef<P, Q, B>,
+  return function route<P extends z.ZodObject | undefined = undefined, Q extends Schema | undefined = undefined, B extends Schema | undefined = undefined, R = unknown>(
+    def: RouteDef<P, Q, B, R>,
   ): void {
     app.route({
       method: def.method,
@@ -72,11 +74,11 @@ export function tenantRoutes(app: FastifyInstance, deps: Deps) {
       handler: async (req) => {
         const { userId } = await authenticate(deps, req);
         const { propertyId } = req.params as { propertyId: string };
-        return deps.db.tx(async (tx) => {
+        const result = await deps.db.tx(async (tx) => {
           await tx.setContext({ userId });
           const m = await tx.one<{ role: Role; orgId: string; suspendedAt: Date | null }>(
             `select m.role, m.org_id, o.suspended_at from properties p join organizations o on o.id = p.org_id
-             join memberships m on m.org_id = p.org_id and m.user_id = $2 and (m.property_id is null or m.property_id = p.id)
+             join memberships m on m.org_id = p.org_id and m.user_id = $2 and m.disabled_at is null and (m.property_id is null or m.property_id = p.id)
              where p.id = $1 order by (m.role = 'owner') desc limit 1`, [propertyId, userId]);
           // 404, bukan 403: jangan bocorkan bahwa hotel milik pihak lain itu ada.
           if (!m) throw notFound('Hotel');
@@ -105,6 +107,7 @@ export function tenantRoutes(app: FastifyInstance, deps: Deps) {
           await tx.many('update idempotency_keys set response = $3 where scope = $1 and key = $2', [scope, key, JSON.stringify(result)]);
           return result;
         });
+        return def.after ? def.after(result as R, propertyId) : result;
       },
     });
   };

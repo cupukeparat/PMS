@@ -6,6 +6,7 @@ import { Account, Gate, Login, logout, useToken, type Me } from '../session.tsx'
 import { Field, Form, go, Loaded, Note, Page, Select, Shell, ToastProvider, useRoute } from '../ui.tsx';
 import { CalendarPage } from './calendar.tsx';
 import { Hotel, makeHotel, type HotelData } from './hotel.ts';
+import { GatePage } from './gate.tsx';
 import { HousekeepingPage } from './housekeeping.tsx';
 import { Icon, type IconName } from './icons.tsx';
 import { NewReservation } from './new-reservation.tsx';
@@ -32,11 +33,20 @@ function Invitation({ token }: { token: string }) {
       <Field label="Password" hint="Minimal 10 karakter" wide><input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required /></Field>
     </Form></Gate>;
 }
+function ResetPassword({ token }: { token: string }) {
+  return <Gate title="Buat password baru" intro="Setelah disimpan, semua perangkat yang masih masuk dengan password lama dikeluarkan.">
+    <Form submit="Simpan dan masuk" onSubmit={async (v) => {
+      const s = await api('POST', '/auth/reset-password', { token, password: v.raw('password') });
+      history.replaceState(null, '', '#/');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      setToken(s.token);
+    }}><Field label="Password baru" hint="Minimal 10 karakter" wide><input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required autoFocus /></Field></Form></Gate>;
+}
 function ThemeButton() {
   const { theme, toggle } = useTheme();
   return <button className="theme-btn" onClick={toggle}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? 'Mode terang' : 'Mode gelap'}</button>;
 }
-const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', housekeeping: 'clean', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
+const icons: Record<string, IconName> = { 'hari-ini': 'today', kalender: 'calendar', reservasi: 'booking', harga: 'price', housekeeping: 'clean', 'tamu-hari-ini': 'arrive', kamar: 'room', 'foto-fasilitas': 'photo', pengaturan: 'settings', akun: 'user', 'hotel-baru': 'add' };
 function NewHotel({ me, done }: { me: Me; done: (id: string) => void }) {
   const orgs = me.organizations.filter((o) => o.isOwner && !o.suspended);
   return <Form submit="Buat hotel" onSubmit={async (v) => done((await api('POST', '/properties', { ...hotelValues(v), organizationId: v.text('org') ?? orgs[0]!.id, currency: v.text('currency') })).id)}>
@@ -56,7 +66,7 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
   if (!property) {
     if (isOwner) return <main className="solo"><Page title="Buat hotel pertama Anda" sub="Data ini muncul di invoice dan bisa diubah nanti." actions={out}><NewHotel me={me} done={created} /></Page></main>;
     const suspended = me.organizations.some((o) => o.suspended);
-    return <Gate title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari pemilik atau manajer hotel.'}>{out}</Gate>;
+    return <Gate title={suspended ? 'Akses dinonaktifkan' : 'Belum ada hotel'} intro={suspended ? 'Akses perusahaan ini sedang dinonaktifkan. Hubungi BoboHost.' : 'Akun Anda belum terhubung ke hotel mana pun. Minta undangan dari Owner atau Admin hotel.'}>{out}</Gate>;
   }
   const picker = me.properties.length > 1 ? <Select className="hotel-pick" aria-label="Pilih hotel" value={property.id} onChange={(e) => choose(e.target.value)} options={me.properties.map((p) => [p.id, p.name])} /> : <b className="hotel-name">{property.name}</b>;
   const foot = <><ThemeButton /><span>{me.user.name}<small>{roleText[property.role]}</small></span><button onClick={() => void logout()}>Keluar</button></>;
@@ -72,7 +82,8 @@ function Workspace({ me, reloadMe }: { me: Me; reloadMe: () => Promise<void> }) 
     { path: 'reservasi', label: 'Reservasi', show: desk, view: () => (path[1] === 'baru' ? <NewReservation key={String(query)} query={query} /> : path[1] ? <ReservationPage key={path[1]} id={path[1]} /> : <Reservations />) },
     { path: 'harga', label: 'Harga dan stok', show: desk, view: () => <RatesPage /> },
     { path: 'housekeeping', label: 'Housekeeping', show: ctx.can('housekeeping:write'), view: () => <HousekeepingPage tab={path[1] ?? ''} /> },
-    { path: 'kamar', label: 'Kamar', show: true, view: () => <RoomsPage /> },
+    { path: 'tamu-hari-ini', label: 'Tamu hari ini', show: ctx.can('gate:read') && !desk, view: () => <GatePage /> },
+    { path: 'kamar', label: 'Kamar', show: ctx.can('rooms:read'), view: () => <RoomsPage /> },
     { path: 'foto-fasilitas', label: 'Foto dan fasilitas', show: manage, view: () => <PhotosPage tab={path[1] ?? ''} /> },
     { path: 'pengaturan', label: 'Pengaturan', show: manage, view: () => <SettingsPage tab={path[1] ?? ''} /> },
     { path: 'akun', label: 'Akun saya', show: true, view: () => <Account me={me} /> },
@@ -87,7 +98,8 @@ function App() {
   const token = useToken();
   const { path } = useRoute();
   if (path[0] === 'undangan' && path[1]) return <Invitation token={path[1]} />;
-  return token ? <Home key={token} /> : <Login name="Hotelku" intro="Untuk pemilik dan staf hotel. Belum punya akun? Minta tautan undangan dari pengelola hotel Anda." />;
+  if (path[0] === 'reset' && path[1]) return <ResetPassword token={path[1]} />;
+  return token ? <Home key={token} /> : <Login name="Hotelku" intro="Untuk pemilik dan staf hotel. Belum punya akun atau lupa password? Minta tautannya ke Owner atau Admin hotel Anda." />;
 }
 function Home() {
   const state = useApi<Me>('/me');

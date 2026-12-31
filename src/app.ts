@@ -15,6 +15,8 @@ import { publicRoutes } from './modules/public.ts';
 import { rateRoutes } from './modules/rates.ts';
 import { reservationRoutes } from './modules/reservations.ts';
 import { roomRoutes } from './modules/rooms.ts';
+import { TaskNotifier } from './modules/task-notice.ts';
+import { whatsappRoutes } from './modules/whatsapp.ts';
 
 export async function buildApp(deps: Deps, opts: { logger?: boolean; authRateLimit?: boolean } = {}): Promise<FastifyInstance> {
   const app = fastify({ logger: opts.logger ?? false, trustProxy: deps.config.trustProxy });
@@ -53,7 +55,10 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean; authRateLim
   const route = tenantRoutes(app, deps);
   propertyRoutes(app, route, deps);
   roomRoutes(route);
-  housekeepingRoutes(route);
+  const notifier = new TaskNotifier(deps);
+  app.addHook('onClose', async () => notifier.stop());
+  housekeepingRoutes(route, notifier);
+  whatsappRoutes(route, deps);
   rateRoutes(route);
   reservationRoutes(route);
   folioRoutes(route);

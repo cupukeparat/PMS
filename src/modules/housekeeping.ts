@@ -4,6 +4,7 @@ import { badRequest, conflict, notFound } from '../errors.ts';
 import { base64, imageType } from '../image.ts';
 import { can } from '../permissions.ts';
 import { id, text } from '../schemas.ts';
+import type { TaskNotifier } from './task-notice.ts';
 
 // Tidak ada data tamu di seluruh berkas ini: petugas hanya tahu kamar terisi, akan kosong, atau ditunggu.
 const status = z.enum(['clean', 'dirty', 'inspected']);
@@ -29,7 +30,7 @@ interface TaskRow { roomId: string; assignedTo: string | null; assignedName: str
 const taskRows = (ctx: Ctx, roomId: string | null = null) => ctx.tx.many<TaskRow>(
   `select k.room_id, u.id as assigned_to, u.name as assigned_name, k.started_at, k.finished_at, f.name as finished_by_name
    from housekeeping_tasks k left join users f on f.id = k.finished_by
-   left join users u on u.id = k.assigned_to and exists (select 1 from memberships m where m.user_id = u.id and m.org_id = $2 and (m.property_id is null or m.property_id = k.property_id))
+   left join users u on u.id = k.assigned_to and exists (select 1 from memberships m where m.user_id = u.id and m.disabled_at is null and m.org_id = $2 and (m.property_id is null or m.property_id = k.property_id))
    where k.date = $1 and ($3::uuid is null or k.room_id = $3)`, [ctx.today, ctx.property.orgId, roomId]);
 
 /**
@@ -62,10 +63,10 @@ async function lockRoom(ctx: Ctx, roomId: string) {
   return r;
 }
 
-export function housekeepingRoutes(route: Route): void {
+export function housekeepingRoutes(route: Route, notifier: TaskNotifier): void {
   const tag = 'Housekeeping';
   const roomId = z.object({ roomId: id });
-  route({ method: 'GET', url: '/housekeeping', tag, summary: 'Status semua kamar hari ini', permission: 'property:read', handler: roomsToday });
+  route({ method: 'GET', url: '/housekeeping', tag, summary: 'Status semua kamar hari ini', permission: 'rooms:read', handler: roomsToday });
   route({ method: 'PUT', url: '/rooms/:roomId/housekeeping-status', tag, summary: 'Ubah status kebersihan', permission: 'housekeeping:write',
     params: roomId, body: z.object({ status }),
     handler: async (ctx, { params, body }) => setStatus(ctx, await lockRoom(ctx, params.roomId), body.status) });
@@ -76,7 +77,7 @@ export function housekeepingRoutes(route: Route): void {
     const open = new Map((await ctx.tx.many('select room_id, count(*)::int as n from damage_reports where resolved_at is null and room_id is not null group by room_id')).map((x) => [x.roomId, x.n]));
     return {
       date: ctx.today, userId: ctx.userId,
-      staff: await ctx.tx.many(`select u.id, u.name from memberships m join users u on u.id = m.user_id where m.org_id = $1 and m.property_id = $2 and m.role = 'housekeeping' order by u.name`, [ctx.property.orgId, ctx.propertyId]),
+      staff: await ctx.tx.many(`select u.id, u.name from memberships m join users u on u.id = m.user_id where m.org_id = $1 and m.property_id = $2 and m.role = 'housekeeping' and m.disabled_at is null order by u.name`, [ctx.property.orgId, ctx.propertyId]),
       openReports: (await ctx.tx.one('select count(*)::int as n from damage_reports where resolved_at is null'))!.n,
       rooms: (await roomsToday(ctx)).map((r) => {
         const k = rows.get(r.id);
@@ -89,7 +90,7 @@ export function housekeepingRoutes(route: Route): void {
     body: z.object({ assignments: z.array(z.object({ roomId: id, userId: id.nullable() })).min(1).max(500) }),
     handler: async (ctx, { body }) => {
       const users = [...new Set(body.assignments.map((a) => a.userId).filter((u) => u !== null))];
-      const known = await ctx.tx.many(`select distinct m.user_id from memberships m where m.user_id = any($1) and m.org_id = $2 and (m.property_id is null or m.property_id = $3) and m.role <> 'finance'`, [users, ctx.property.orgId, ctx.propertyId]);
+      const known = await ctx.tx.many(`select distinct m.user_id from memberships m where m.user_id = any($1) and m.org_id = $2 and (m.property_id is null or m.property_id = $3) and m.role not in ('finance', 'security') and m.disabled_at is null`, [users, ctx.property.orgId, ctx.propertyId]);
       if (known.length !== users.length) throw notFound('Petugas');
       const byRoom = new Map(body.assignments.map((a) => [a.roomId, a.userId]));
       const rooms = await ctx.tx.many('select id, number from rooms where id = any($1) and active order by id for no key update', [[...byRoom.keys()]]);
@@ -103,8 +104,9 @@ export function housekeepingRoutes(route: Route): void {
           [ctx.propertyId, r.id, ctx.today, byRoom.get(r.id)]);
       }
       await audit(ctx, 'housekeeping.assign', null, { number: rooms.map((r) => r.number).sort().join(', ') });
-      return { ok: true };
-    } });
+      return users.filter((u) => u !== ctx.userId);
+    },
+    after: async (users, propertyId) => { for (const u of users) notifier.queue(propertyId, u); return { ok: true }; } });
   route({ method: 'PUT', url: '/housekeeping/tasks/:roomId', tag, summary: 'Mulai (doing), selesaikan (done), atau batalkan (todo). Tugas yang belum dibagi menjadi milik yang memulai', permission: 'housekeeping:write',
     params: roomId, body: z.object({ state: z.enum(['todo', 'doing', 'done']) }),
     handler: async (ctx, { params, body }) => {

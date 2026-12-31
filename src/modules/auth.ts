@@ -6,6 +6,7 @@ import type { Tx } from '../db.ts';
 import { AppError, badRequest, conflict, forbidden } from '../errors.ts';
 import { email, password, text } from '../schemas.ts';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../security.ts';
+import { resetRefusal } from './access.ts';
 
 export function authRoutes(app: FastifyInstance, deps: Deps): void {
   const tags = ['Akun'];
@@ -64,7 +65,9 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
       throw badRequest('invalid_credentials', 'Password saat ini salah');
     const passwordHash = await hashPassword(b.newPassword);
     await deps.db.tx(async (tx) => {
+      await tx.setContext({ userId });
       await tx.update('users', userId, { passwordHash });
+      await tx.many('delete from password_resets where user_id = $1', [userId]);
       await tx.many('delete from sessions where user_id = $1 and token_hash <> $2', [userId, tokenHash]);
     });
     return { ok: true };
@@ -94,11 +97,37 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
       await tx.setContext({ orgId: inv.orgId });
       const used = await tx.one('update invitations set accepted_at = now() where id = $1 and accepted_at is null returning id', [inv.id]);
       if (!used) throw badRequest('invalid_invitation', 'Undangan tidak berlaku atau sudah dipakai');
+      // Undangan lama untuk orang yang sama ikut hangus, supaya tidak bisa dipakai nanti untuk membalikkan perubahan peran.
+      await tx.many('delete from invitations where org_id = $1 and property_id is not distinct from $2 and email = $3 and accepted_at is null', [inv.orgId, inv.propertyId, inv.email]);
       await tx.many(
-        `insert into memberships (org_id, property_id, user_id, role) values ($1,$2,$3,$4)
-         on conflict (org_id, property_id, user_id) do update set role = excluded.role`,
-        [inv.orgId, inv.propertyId, userId, inv.role]);
+        `insert into memberships (org_id, property_id, user_id, role, phone) values ($1,$2,$3,$4,$5)
+         on conflict (org_id, property_id, user_id) do update set role = excluded.role, phone = coalesce(excluded.phone, memberships.phone), disabled_at = null`,
+        [inv.orgId, inv.propertyId, userId, inv.role, inv.phone]);
       return startSession(tx, userId);
+    });
+  });
+
+  const reset = z.object({ token: z.string().max(200), password });
+  app.post('/v1/auth/reset-password', {
+    config: strict, schema: { tags, summary: 'Buat password baru dengan tautan reset; semua sesi lama dikeluarkan', body: reset },
+  }, async (req) => {
+    const b = req.body as z.output<typeof reset>;
+    const resetHash = hashToken(b.token);
+    return deps.db.tx(async (tx) => {
+      const invalid = () => badRequest('invalid_reset', 'Tautan reset tidak berlaku atau sudah dipakai. Minta yang baru ke Admin atau Owner hotel');
+      await tx.setContext({ resetHash });
+      const r = await tx.one('delete from password_resets where token_hash = $1 and expires_at > now() returning *', [resetHash]);
+      if (!r) throw invalid();
+      await tx.setContext({ propertyId: r.propertyId });
+      const { orgId } = (await tx.one('select org_id from properties where id = $1', [r.propertyId]))!;
+      await tx.setContext({ orgId });
+      // Diperiksa ulang: sejak tautan dibuat, perannya bisa naik, bergabung ke hotel lain, atau pembuatnya sudah diberhentikan.
+      if (await resetRefusal(tx, { orgId, propertyId: r.propertyId, actorId: r.createdBy, targetId: r.userId })) throw invalid();
+      await tx.setContext({ userId: r.userId });
+      await tx.update('users', r.userId, { passwordHash: await hashPassword(b.password) });
+      await tx.many('delete from password_resets where user_id = $1', [r.userId]);
+      await tx.many('delete from sessions where user_id = $1', [r.userId]);
+      return startSession(tx, r.userId);
     });
   });
 
@@ -111,10 +140,10 @@ export function authRoutes(app: FastifyInstance, deps: Deps): void {
         user: await tx.one('select id, name, email from users where id = $1', [userId]),
         organizations: await tx.many(
           `select o.id, o.name, bool_or(m.role = 'owner') as is_owner, o.suspended_at is not null as suspended from organizations o
-           join memberships m on m.org_id = o.id and m.user_id = $1 group by o.id, o.name order by o.name`, [userId]),
+           join memberships m on m.org_id = o.id and m.user_id = $1 and m.disabled_at is null group by o.id, o.name order by o.name`, [userId]),
         properties: await tx.many(
           `select distinct on (p.id) p.id, p.name, p.city, p.org_id as organization_id, m.role from properties p
-           join memberships m on m.org_id = p.org_id and m.user_id = $1 and (m.property_id is null or m.property_id = p.id)
+           join memberships m on m.org_id = p.org_id and m.user_id = $1 and m.disabled_at is null and (m.property_id is null or m.property_id = p.id)
            order by p.id, (m.role = 'owner') desc`, [userId]),
       };
     });
